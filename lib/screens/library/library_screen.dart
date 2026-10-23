@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -237,7 +238,8 @@ class _ScholarTile extends StatelessWidget {
                       image: NetworkImage(sheikh.photoUrl),
                       fit: BoxFit.cover,
                       onError: (_, __) {}),
-              border: Border.all(color: AppColors.goldMid.withValues(alpha: 0.4)),
+              border:
+                  Border.all(color: AppColors.goldMid.withValues(alpha: 0.4)),
             ),
             alignment: Alignment.center,
             child: sheikh.photoUrl.isEmpty
@@ -296,8 +298,9 @@ class _RecitersTabState extends ConsumerState<_RecitersTab> {
     }
     final lectures =
         recitations.map((r) => r.toLecture(artwork: reciter.coverUrl)).toList();
-    ref.read(playbackControllerProvider).playQueue(lectures, 0,
-        isRecitation: true);
+    ref
+        .read(playbackControllerProvider)
+        .playQueue(lectures, 0, isRecitation: true);
     Navigator.of(context)
         .push(MaterialPageRoute(builder: (_) => const PlayerScreen()));
   }
@@ -313,8 +316,7 @@ class _RecitersTabState extends ConsumerState<_RecitersTab> {
       data: (all) {
         if (all.isEmpty) {
           return EmptyState(
-              icon: Icons.person_search,
-              title: L10n.of(context).noRecitersYet);
+              icon: Icons.person_search, title: L10n.of(context).noRecitersYet);
         }
         return ListView.separated(
           padding: const EdgeInsets.fromLTRB(20, 8, 20, 100),
@@ -434,6 +436,7 @@ class _DownloadedTab extends ConsumerWidget {
     final totalBytes =
         downloads.fold<int>(0, (sum, r) => sum + _fileSize(r.localFilePath));
     final totalMb = totalBytes / (1024 * 1024);
+    final groups = _groupByScholar(downloads);
 
     return Column(
       children: [
@@ -455,11 +458,14 @@ class _DownloadedTab extends ConsumerWidget {
           ),
         ),
         Expanded(
-          child: ListView.builder(
-            padding: const EdgeInsets.only(bottom: 100),
-            itemCount: downloads.length,
-            itemBuilder: (context, i) => _DownloadRow(
-                record: downloads[i], allDownloads: downloads, index: i, ref: ref),
+          child: ListView.separated(
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 100),
+            itemCount: groups.length,
+            separatorBuilder: (_, __) => const SizedBox(height: 16),
+            itemBuilder: (context, i) => _DownloadGroupCard(
+              group: groups[i],
+              ref: ref,
+            ),
           ),
         ),
       ],
@@ -469,6 +475,20 @@ class _DownloadedTab extends ConsumerWidget {
   static int _fileSize(String path) {
     final f = File(path);
     return f.existsSync() ? f.lengthSync() : 0;
+  }
+
+  static List<_DownloadGroup> _groupByScholar(
+      List<DownloadedLecture> downloads) {
+    final grouped = <String, List<DownloadedLecture>>{};
+    for (final record in downloads) {
+      final id = record.sheikhId?.trim() ?? '';
+      final name = record.sheikhName.trim();
+      // Old records have no sheikhId, so their stable fallback is the
+      // denormalized scholar name that has always been stored in Hive.
+      final key = id.isNotEmpty ? 'id:$id' : 'name:${name.toLowerCase()}';
+      grouped.putIfAbsent(key, () => []).add(record);
+    }
+    return grouped.values.map(_DownloadGroup.new).toList();
   }
 
   Future<void> _confirmClearAll(BuildContext context, WidgetRef ref) async {
@@ -485,8 +505,7 @@ class _DownloadedTab extends ConsumerWidget {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context, false),
-            child:
-                Text('Cancel', style: TextStyle(color: AppColors.mutedText)),
+            child: Text('Cancel', style: TextStyle(color: AppColors.mutedText)),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
@@ -503,15 +522,156 @@ class _DownloadedTab extends ConsumerWidget {
   }
 }
 
+class _DownloadGroup {
+  const _DownloadGroup(this.records);
+
+  final List<DownloadedLecture> records;
+
+  String get sheikhName => records.first.sheikhName;
+
+  String get artworkUrl => records
+      .map((record) => record.artworkUrl?.trim() ?? '')
+      .firstWhere((url) => url.isNotEmpty, orElse: () => '');
+
+  int get totalBytes => records.fold(
+      0, (sum, record) => sum + _DownloadedTab._fileSize(record.localFilePath));
+}
+
+class _DownloadGroupCard extends StatelessWidget {
+  const _DownloadGroupCard({required this.group, required this.ref});
+
+  final _DownloadGroup group;
+  final WidgetRef ref;
+
+  @override
+  Widget build(BuildContext context) {
+    final sizeMb = group.totalBytes / (1024 * 1024);
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        color: AppColors.cream.withValues(alpha: 0.04),
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: AppColors.cardBorder),
+      ),
+      child: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                _DownloadedScholarCover(
+                  name: group.sheikhName,
+                  artworkUrl: group.artworkUrl,
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        group.sheikhName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: AppColors.cream,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      const SizedBox(height: 5),
+                      Text(
+                        '${group.records.length} lecture${group.records.length == 1 ? '' : 's'} · ${Formatters.fileSize(sizeMb)}',
+                        style: TextStyle(
+                          color: AppColors.mutedText,
+                          fontSize: 12,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: AppColors.cardBorder),
+          for (var i = 0; i < group.records.length; i++) ...[
+            _DownloadRow(
+              record: group.records[i],
+              queue: group.records,
+              index: i,
+              ref: ref,
+            ),
+            if (i != group.records.length - 1)
+              Divider(
+                height: 1,
+                indent: 72,
+                color: AppColors.cardBorder,
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _DownloadedScholarCover extends StatelessWidget {
+  const _DownloadedScholarCover({
+    required this.name,
+    required this.artworkUrl,
+  });
+
+  final String name;
+  final String artworkUrl;
+
+  @override
+  Widget build(BuildContext context) {
+    final fallback = Container(
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        gradient: AppColors.goldGradient,
+        borderRadius: BorderRadius.circular(14),
+      ),
+      child: Text(
+        _initial(name),
+        style: const TextStyle(
+          color: Color(0xFF0D2620),
+          fontSize: 22,
+          fontWeight: FontWeight.w800,
+        ),
+      ),
+    );
+
+    return SizedBox(
+      width: 58,
+      height: 58,
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(14),
+        child: artworkUrl.isEmpty
+            ? fallback
+            : CachedNetworkImage(
+                imageUrl: artworkUrl,
+                fit: BoxFit.cover,
+                placeholder: (_, __) => fallback,
+                errorWidget: (_, __, ___) => fallback,
+              ),
+      ),
+    );
+  }
+
+  static String _initial(String value) {
+    final name = value.trim();
+    return name.isEmpty ? '?' : name[0].toUpperCase();
+  }
+}
+
 class _DownloadRow extends StatelessWidget {
   const _DownloadRow({
     required this.record,
-    required this.allDownloads,
+    required this.queue,
     required this.index,
     required this.ref,
   });
   final DownloadedLecture record;
-  final List<DownloadedLecture> allDownloads;
+  final List<DownloadedLecture> queue;
   final int index;
   final WidgetRef ref;
 
@@ -519,9 +679,9 @@ class _DownloadRow extends StatelessWidget {
   Widget build(BuildContext context) {
     return ListTile(
       // Pass the whole downloads list as the queue so completing one auto-
-      // advances to the next downloaded lecture instead of just stopping.
+      // advances within this scholar's downloads instead of just stopping.
       onTap: () => openLecture(context, ref, _asLecture(record),
-          queue: allDownloads.map(_asLecture).toList(), index: index),
+          queue: queue.map(_asLecture).toList(), index: index),
       leading: Container(
         width: 44,
         height: 44,
@@ -558,7 +718,7 @@ class _DownloadRow extends StatelessWidget {
   LectureModel _asLecture(DownloadedLecture r) => LectureModel(
         id: r.id,
         title: r.title,
-        sheikhId: '',
+        sheikhId: r.sheikhId ?? '',
         sheikhName: r.sheikhName,
         audioUrl: '',
         durationSeconds: 0,
@@ -567,6 +727,7 @@ class _DownloadRow extends StatelessWidget {
         isFeatured: false,
         dateAdded: r.downloadedAt,
         fileSizeMb: r.fileSizeBytes / (1024 * 1024),
+        artworkUrl: r.artworkUrl ?? '',
       );
 }
 

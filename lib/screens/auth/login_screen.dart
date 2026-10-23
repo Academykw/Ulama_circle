@@ -11,7 +11,16 @@ import '../../providers/auth_provider.dart';
 /// Combined login / register screen. Toggles between the two modes in place so
 /// there's only one form to maintain. Guest sign-in is always one tap away.
 class LoginScreen extends ConsumerStatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({
+    super.key,
+    this.initialRegister = false,
+    this.allowGuest = true,
+    this.closeOnSuccess = false,
+  });
+
+  final bool initialRegister;
+  final bool allowGuest;
+  final bool closeOnSuccess;
 
   @override
   ConsumerState<LoginScreen> createState() => _LoginScreenState();
@@ -23,9 +32,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
   final _emailCtrl = TextEditingController();
   final _passwordCtrl = TextEditingController();
 
-  bool _isRegister = false;
+  late bool _isRegister;
   bool _busy = false;
   bool _obscure = true;
+
+  @override
+  void initState() {
+    super.initState();
+    _isRegister = widget.initialRegister;
+  }
 
   @override
   void dispose() {
@@ -35,13 +50,16 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     super.dispose();
   }
 
-  Future<void> _run(Future<void> Function() action) async {
+  Future<void> _run(Future<bool> Function() action) async {
     if (_busy) return;
     setState(() => _busy = true);
     try {
-      await action();
-      // On success the auth stream flips and the AuthGate swaps the screen —
-      // nothing else to do here.
+      final succeeded = await action();
+      // A guest upgrade keeps the same Firebase user, so the top-level auth
+      // state remains signed in and cannot dismiss this pushed route for us.
+      if (succeeded && widget.closeOnSuccess && mounted) {
+        Navigator.of(context).pop();
+      }
     } on FirebaseAuthException catch (e, st) {
       debugPrint('Auth failed: ${e.code} ${e.message}\n$st');
       FirebaseCrashlytics.instance.recordError(e, st, fatal: false);
@@ -68,14 +86,26 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
     final email = _emailCtrl.text;
     final password = _passwordCtrl.text;
     final controller = ref.read(authControllerProvider);
-    _run(() => _isRegister
-        ? controller.register(email, password, displayName: _nameCtrl.text)
-        : controller.signInWithEmail(email, password));
+    _run(() async {
+      if (_isRegister) {
+        await controller.register(
+          email,
+          password,
+          displayName: _nameCtrl.text,
+        );
+      } else {
+        await controller.signInWithEmail(email, password);
+      }
+      return true;
+    });
   }
 
   void _submitGuest() {
     FocusScope.of(context).unfocus();
-    _run(() => ref.read(authControllerProvider).signInAsGuest());
+    _run(() async {
+      await ref.read(authControllerProvider).signInAsGuest();
+      return true;
+    });
   }
 
   void _submitGoogle() {
@@ -146,8 +176,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                           ? 'Create an account to get started'
                           : 'Sign in to continue',
                       textAlign: TextAlign.center,
-                      style: TextStyle(
-                          color: AppColors.mutedText, fontSize: 13),
+                      style:
+                          TextStyle(color: AppColors.mutedText, fontSize: 13),
                     ),
                     const SizedBox(height: 30),
                     if (_isRegister) ...[
@@ -254,13 +284,15 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                       label: const Text('Continue with Google'),
                       style: _socialButtonStyle,
                     ),
-                    const SizedBox(height: 12),
-                    OutlinedButton.icon(
-                      onPressed: _busy ? null : _submitGuest,
-                      icon: const Icon(Icons.person_outline, size: 20),
-                      label: const Text('Continue as guest'),
-                      style: _socialButtonStyle,
-                    ),
+                    if (widget.allowGuest) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton.icon(
+                        onPressed: _busy ? null : _submitGuest,
+                        icon: const Icon(Icons.person_outline, size: 20),
+                        label: const Text('Continue as guest'),
+                        style: _socialButtonStyle,
+                      ),
+                    ],
                     const SizedBox(height: 22),
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,
@@ -275,7 +307,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
                         TextButton(
                           onPressed: _busy
                               ? null
-                              : () => setState(() => _isRegister = !_isRegister),
+                              : () =>
+                                  setState(() => _isRegister = !_isRegister),
                           style: TextButton.styleFrom(
                             padding: const EdgeInsets.symmetric(horizontal: 8),
                             minimumSize: Size.zero,
@@ -313,6 +346,7 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
           ..showSnackBar(
               SnackBar(content: Text('Password reset link sent to $email.')));
       }
+      return false;
     });
   }
 
@@ -344,7 +378,8 @@ class _LoginScreenState extends ConsumerState<LoginScreen> {
         fillColor: AppColors.surfaceDark,
         enabledBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide(color: AppColors.mutedText.withValues(alpha: 0.3)),
+          borderSide:
+              BorderSide(color: AppColors.mutedText.withValues(alpha: 0.3)),
         ),
         focusedBorder: OutlineInputBorder(
           borderRadius: BorderRadius.circular(12),
@@ -441,12 +476,16 @@ class _OrDivider extends StatelessWidget {
       padding: EdgeInsets.zero,
       child: Row(
         children: [
-          Expanded(child: Divider(color: AppColors.mutedText.withValues(alpha: 0.3))),
+          Expanded(
+              child:
+                  Divider(color: AppColors.mutedText.withValues(alpha: 0.3))),
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12),
             child: Text('or', style: TextStyle(color: AppColors.mutedText)),
           ),
-          Expanded(child: Divider(color: AppColors.mutedText.withValues(alpha: 0.3))),
+          Expanded(
+              child:
+                  Divider(color: AppColors.mutedText.withValues(alpha: 0.3))),
         ],
       ),
     );

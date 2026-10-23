@@ -17,6 +17,7 @@ import '../providers/firebase_service_provider.dart';
 import '../providers/local_db_provider.dart';
 import '../providers/notification_providers.dart';
 import '../providers/player_provider.dart';
+import '../providers/premium_purchase_provider.dart';
 import '../services/app_updates_service.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/library/library_screen.dart';
@@ -130,7 +131,8 @@ class _MainShellState extends ConsumerState<MainShell> {
     // pull any available update, and — if the user has listened enough —
     // ask once for a review at this calm moment.
     await AppUpdatesService.checkForUpdate();
-    await AppUpdatesService.maybeRequestReview(ref.read(localDbServiceProvider));
+    await AppUpdatesService.maybeRequestReview(
+        ref.read(localDbServiceProvider));
   }
 
   @override
@@ -143,6 +145,9 @@ class _MainShellState extends ConsumerState<MainShell> {
     // (all lectures/recitations) are intentionally NOT prefetched.
     ref.watch(sheikhsProvider);
     ref.watch(categoriesProvider);
+    // Listen from app startup so restored/pending Play purchases are processed
+    // even when the paywall is not currently open.
+    ref.watch(premiumPurchaseProvider);
     // Surface playback network errors anywhere in the app as a brief toast.
     ref.listen(playerErrorProvider, (prev, next) {
       if (!next.hasValue || next.value == null) return;
@@ -242,48 +247,48 @@ class _NavBar extends StatelessWidget {
       child: SafeArea(
         top: false,
         child: NavigationBarTheme(
-      data: NavigationBarThemeData(
-        backgroundColor: AppColors.navBg,
-        indicatorColor: AppColors.gold.withValues(alpha: 0.18),
-        labelTextStyle: WidgetStateProperty.resolveWith(
-          (states) => TextStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w600,
-            color: states.contains(WidgetState.selected)
-                ? AppColors.gold
-                : AppColors.mutedText,
+          data: NavigationBarThemeData(
+            backgroundColor: AppColors.navBg,
+            indicatorColor: AppColors.gold.withValues(alpha: 0.18),
+            labelTextStyle: WidgetStateProperty.resolveWith(
+              (states) => TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: states.contains(WidgetState.selected)
+                    ? AppColors.gold
+                    : AppColors.mutedText,
+              ),
+            ),
+            iconTheme: WidgetStateProperty.resolveWith(
+              (states) => IconThemeData(
+                color: states.contains(WidgetState.selected)
+                    ? AppColors.gold
+                    : AppColors.mutedText,
+              ),
+            ),
           ),
-        ),
-        iconTheme: WidgetStateProperty.resolveWith(
-          (states) => IconThemeData(
-            color: states.contains(WidgetState.selected)
-                ? AppColors.gold
-                : AppColors.mutedText,
+          child: NavigationBar(
+            selectedIndex: index,
+            onDestinationSelected: onSelect,
+            height: 64,
+            destinations: [
+              NavigationDestination(
+                icon: const PxIcon(Px.house),
+                selectedIcon: const PxIcon(Px.houseFill),
+                label: L10n.of(context).navHome,
+              ),
+              NavigationDestination(
+                icon: const PxIcon(Px.books),
+                selectedIcon: const PxIcon(Px.booksFill),
+                label: L10n.of(context).navLibrary,
+              ),
+              NavigationDestination(
+                icon: const PxIcon(Px.userCircle),
+                selectedIcon: const PxIcon(Px.userCircleFill),
+                label: L10n.of(context).navProfile,
+              ),
+            ],
           ),
-        ),
-      ),
-      child: NavigationBar(
-        selectedIndex: index,
-        onDestinationSelected: onSelect,
-        height: 64,
-        destinations: [
-          NavigationDestination(
-            icon: const PxIcon(Px.house),
-            selectedIcon: const PxIcon(Px.houseFill),
-            label: L10n.of(context).navHome,
-          ),
-          NavigationDestination(
-            icon: const PxIcon(Px.books),
-            selectedIcon: const PxIcon(Px.booksFill),
-            label: L10n.of(context).navLibrary,
-          ),
-          NavigationDestination(
-            icon: const PxIcon(Px.userCircle),
-            selectedIcon: const PxIcon(Px.userCircleFill),
-            label: L10n.of(context).navProfile,
-          ),
-        ],
-      ),
         ),
       ),
     );
