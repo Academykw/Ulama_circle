@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/app_notification.dart';
+import '../models/billing_record.dart';
 import '../services/admin_service.dart';
 
 /// Single AdminService instance for the panel.
@@ -15,6 +16,8 @@ enum AdminSection {
   recitations,
   categories,
   notifications,
+  users,
+  billing,
 }
 
 /// Which section is showing in the shell.
@@ -31,7 +34,10 @@ class AdminSectionNotifier extends Notifier<AdminSection> {
 
 /// Messages already sent to the in-app inbox — the "Sent" list in the
 /// Notifications module.
-final sentAnnouncementsProvider =
-    StreamProvider<List<AppNotification>>((ref) {
+final sentAnnouncementsProvider = StreamProvider<List<AppNotification>>((ref) {
   return ref.watch(adminServiceProvider).watchAnnouncements();
+});
+
+final billingDashboardProvider = FutureProvider<BillingDashboardData>((ref) {
+  return ref.watch(adminServiceProvider).fetchBillingDashboard();
 });

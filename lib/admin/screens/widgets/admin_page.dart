@@ -3,7 +3,10 @@ import 'package:flutter/material.dart';
 import '../../admin_theme.dart';
 
 /// Standard content-area layout for an admin section: a title/subtitle header
-/// with an optional action on the right, then the full-width section body.
+/// with an optional action on the right, then the section body.
+///
+/// The body is capped at [AdminTheme.maxContentWidth] and centred, so forms and
+/// tables stay readable on a wide monitor instead of stretching edge to edge.
 class AdminPage extends StatelessWidget {
   const AdminPage({
     super.key,
@@ -20,41 +23,57 @@ class AdminPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(36, 32, 36, 28),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
+    final text = Theme.of(context).textTheme;
+
+    return Center(
+      child: ConstrainedBox(
+        constraints:
+            const BoxConstraints(maxWidth: AdminTheme.maxContentWidth),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(
+            AdminTheme.space8,
+            AdminTheme.space8,
+            AdminTheme.space8,
+            AdminTheme.space6,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title,
-                        style: const TextStyle(
-                            fontSize: 27,
-                            fontWeight: FontWeight.w800,
-                            letterSpacing: -0.3,
-                            color: AdminTheme.ink)),
-                    if (subtitle != null) ...[
-                      const SizedBox(height: 5),
-                      Text(subtitle!,
-                          style: const TextStyle(
-                              color: AdminTheme.subtle, fontSize: 14.5)),
-                    ],
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(title, style: text.headlineMedium),
+                        if (subtitle != null) ...[
+                          const SizedBox(height: AdminTheme.space1 + 2),
+                          Text(subtitle!,
+                              style: text.bodyLarge
+                                  ?.copyWith(color: AdminTheme.subtle)),
+                        ],
+                      ],
+                    ),
+                  ),
+                  if (action != null) ...[
+                    const SizedBox(width: AdminTheme.space4),
+                    // Keeps a tall action (e.g. a button with a subtitle) from
+                    // dragging the header's baseline around.
+                    Padding(
+                      padding: const EdgeInsets.only(top: AdminTheme.space1),
+                      child: action!,
+                    ),
                   ],
-                ),
+                ],
               ),
-              if (action != null) action!,
+              const SizedBox(height: AdminTheme.space5),
+              const Divider(height: 1),
+              const SizedBox(height: AdminTheme.space6),
+              Expanded(child: child),
             ],
           ),
-          const SizedBox(height: 20),
-          const Divider(height: 1, color: AdminTheme.border),
-          const SizedBox(height: 24),
-          Expanded(child: child),
-        ],
+        ),
       ),
     );
   }

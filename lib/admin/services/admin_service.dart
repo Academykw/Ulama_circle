@@ -12,6 +12,8 @@ import '../../models/lecture_model.dart';
 import '../../models/reciter_model.dart';
 import '../../models/recitation_model.dart';
 import '../../models/sheikh_model.dart';
+import '../models/admin_user.dart';
+import '../models/billing_record.dart';
 import '../models/daily_stat.dart';
 
 /// All admin *writes* — the mirror of the read-only mobile FirebaseService.
@@ -97,14 +99,18 @@ class AdminService {
     final path =
         '${AppConstants.lecturesStoragePath}/$sheikhId/${DateTime.now().millisecondsSinceEpoch}_$safe';
     final ref = _storage.ref(path);
-    final task = ref.putData(bytes, SettableMetadata(contentType: _audioType(filename)));
+    final task =
+        ref.putData(bytes, SettableMetadata(contentType: _audioType(filename)));
     task.snapshotEvents.listen((s) {
       if (onProgress != null && s.totalBytes > 0) {
         onProgress(s.bytesTransferred / s.totalBytes);
       }
     });
     await task;
-    return (url: await ref.getDownloadURL(), sizeMb: bytes.length / (1024 * 1024));
+    return (
+      url: await ref.getDownloadURL(),
+      sizeMb: bytes.length / (1024 * 1024)
+    );
   }
 
   /// Lowercase keyword set from a lecture's text — mirrors the seed's `kw()`.
@@ -158,8 +164,7 @@ class AdminService {
 
   /// Deletes a reciter and all of its recitations (cascade).
   Future<void> deleteReciter(String id) async {
-    final recs =
-        await _recitations.where('reciterId', isEqualTo: id).get();
+    final recs = await _recitations.where('reciterId', isEqualTo: id).get();
     final batch = _db.batch();
     for (final d in recs.docs) {
       batch.delete(d.reference);
@@ -210,14 +215,18 @@ class AdminService {
     final path =
         '${AppConstants.recitationsCollection}/$reciterId/${DateTime.now().millisecondsSinceEpoch}_$safe';
     final ref = _storage.ref(path);
-    final task = ref.putData(bytes, SettableMetadata(contentType: _audioType(filename)));
+    final task =
+        ref.putData(bytes, SettableMetadata(contentType: _audioType(filename)));
     task.snapshotEvents.listen((s) {
       if (onProgress != null && s.totalBytes > 0) {
         onProgress(s.bytesTransferred / s.totalBytes);
       }
     });
     await task;
-    return (url: await ref.getDownloadURL(), sizeMb: bytes.length / (1024 * 1024));
+    return (
+      url: await ref.getDownloadURL(),
+      sizeMb: bytes.length / (1024 * 1024)
+    );
   }
 
   // ---- Categories ----
@@ -278,6 +287,94 @@ class AdminService {
   /// recalled, but the in-app copy disappears).
   Future<void> deleteAnnouncement(String id) => _announcements.doc(id).delete();
 
+  // ---- Users & Premium ----
+
+  /// Firebase Authentication is the source of truth for registered accounts.
+  /// The callable merges each account with its Firestore premium profile.
+  Future<AdminUserPage> fetchRegisteredUsers({
+    String? after,
+    int limit = 100,
+  }) async {
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('listAdminUsers')
+        .call(<String, dynamic>{
+      'pageSize': limit,
+      if (after != null) 'pageToken': after,
+    });
+    final payload = Map<String, dynamic>.from(result.data as Map);
+    final users = (payload['users'] as List<dynamic>? ?? const [])
+        .map((item) => AdminUser.fromCallable(
+              Map<String, dynamic>.from(item as Map),
+            ))
+        .toList();
+    final nextPageToken = payload['nextPageToken'] as String?;
+    return AdminUserPage(
+      users: users,
+      cursor: nextPageToken,
+      hasMore: nextPageToken != null,
+    );
+  }
+
+  /// Manual grants have no expiry and remain active until an admin revokes
+  /// them. Subscription entitlements are owned by purchase verification/RTDN
+  /// and are never written from the mobile client.
+  Future<void> setManualPremium(String uid, {required bool enabled}) {
+    final data = enabled
+        ? <String, dynamic>{
+            'isPremium': true,
+            'premiumExpiresAt': FieldValue.delete(),
+            'premiumSource': 'admin',
+            'premiumProductId': FieldValue.delete(),
+            'premiumPurchaseTokenHash': FieldValue.delete(),
+          }
+        : <String, dynamic>{
+            'isPremium': false,
+            'premiumExpiresAt': FieldValue.delete(),
+            'premiumSource': '',
+            'premiumProductId': FieldValue.delete(),
+            'premiumPurchaseTokenHash': FieldValue.delete(),
+          };
+    return _db
+        .collection(AppConstants.usersCollection)
+        .doc(uid)
+        .set(data, SetOptions(merge: true));
+  }
+
+  // ---- Billing audit & revenue ----
+
+  /// Server-written Play billing data. Results are intentionally bounded; the
+  /// currency summary docs hold lifetime totals without loading every order.
+  Future<BillingDashboardData> fetchBillingDashboard() async {
+    final results = await Future.wait<dynamic>([
+      _db
+          .collection(AppConstants.usersCollection)
+          .where('isPremium', isEqualTo: true)
+          .count()
+          .get(),
+      _db.collection('billing_stats').limit(20).get(),
+      _db
+          .collection('billing_orders')
+          .orderBy('lastEventAt', descending: true)
+          .limit(100)
+          .get(),
+      _db
+          .collection('billing_events')
+          .orderBy('eventTime', descending: true)
+          .limit(100)
+          .get(),
+    ]);
+    final premium = results[0] as AggregateQuerySnapshot;
+    final stats = results[1] as QuerySnapshot<Map<String, dynamic>>;
+    final orders = results[2] as QuerySnapshot<Map<String, dynamic>>;
+    final events = results[3] as QuerySnapshot<Map<String, dynamic>>;
+    return BillingDashboardData(
+      premiumUsers: premium.count ?? 0,
+      summaries: stats.docs.map(BillingCurrencySummary.fromFirestore).toList(),
+      orders: orders.docs.map(BillingOrder.fromFirestore).toList(),
+      events: events.docs.map(BillingEvent.fromFirestore).toList(),
+    );
+  }
+
   // ---- Storage uploads (generic; e.g. scholar/reciter images) ----
 
   /// Document count of a collection (aggregate — cheap). For the dashboard.
@@ -288,8 +385,11 @@ class AdminService {
 
   /// Count of docs matching an equality filter (aggregate).
   Future<int> countWhere(String collection, String field, Object value) async {
-    final snap =
-        await _db.collection(collection).where(field, isEqualTo: value).count().get();
+    final snap = await _db
+        .collection(collection)
+        .where(field, isEqualTo: value)
+        .count()
+        .get();
     return snap.count ?? 0;
   }
 
@@ -341,14 +441,14 @@ class AdminService {
     }
   }
 
-  static String _dayKey(DateTime d) =>
-      '${d.year.toString().padLeft(4, '0')}-'
+  static String _dayKey(DateTime d) => '${d.year.toString().padLeft(4, '0')}-'
       '${d.month.toString().padLeft(2, '0')}-'
       '${d.day.toString().padLeft(2, '0')}';
 
   /// New sign-ups per day for the last [days] days (continuous series, oldest
   /// first). Computed from users.createdAt so it's accurate retroactively.
-  Future<List<({String date, int count})>> newUsersByDay({int days = 14}) async {
+  Future<List<({String date, int count})>> newUsersByDay(
+      {int days = 14}) async {
     try {
       final now = DateTime.now();
       final start = DateTime(now.year, now.month, now.day)
@@ -380,14 +480,15 @@ class AdminService {
   /// Most-played lectures over the last [days] days (default a week), summed
   /// from the per-lecture daily rollups the Cloud Function writes. Empty until
   /// plays accrue after the functions are deployed.
-  Future<List<({String title, String sheikhName, int plays})>> topLecturesInWindow({
+  Future<List<({String title, String sheikhName, int plays})>>
+      topLecturesInWindow({
     int days = 7,
     int limit = 8,
   }) async {
     try {
       final now = DateTime.now();
-      final startKey =
-          _dayKey(DateTime(now.year, now.month, now.day).subtract(Duration(days: days - 1)));
+      final startKey = _dayKey(DateTime(now.year, now.month, now.day)
+          .subtract(Duration(days: days - 1)));
       final snap = await _db
           .collection('lecture_stats_daily')
           .where('date', isGreaterThanOrEqualTo: startKey)

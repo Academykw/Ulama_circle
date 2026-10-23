@@ -5,12 +5,14 @@ import '../../providers/auth_provider.dart';
 import '../admin_theme.dart';
 import '../providers/admin_providers.dart';
 import 'categories/categories_admin_screen.dart';
+import 'billing/billing_admin_screen.dart';
 import 'dashboard/dashboard_screen.dart';
 import 'lectures/lectures_admin_screen.dart';
 import 'notifications/notifications_admin_screen.dart';
 import 'recitations/recitations_admin_screen.dart';
 import 'reciters/reciters_admin_screen.dart';
 import 'sheikhs/sheikhs_admin_screen.dart';
+import 'users/users_admin_screen.dart';
 
 /// The signed-in admin layout: a fixed sidebar + the active section's screen.
 class AdminShell extends ConsumerWidget {
@@ -42,8 +44,8 @@ class AdminShell extends ConsumerWidget {
             backgroundColor: AdminTheme.sidebar,
             foregroundColor: Colors.white,
             elevation: 0,
-            title: Text(_sectionTitle(section),
-                style: const TextStyle(fontWeight: FontWeight.w700)),
+            titleTextStyle: AdminTheme.brand(size: 17),
+            title: Text(sectionTitle(section)),
           ),
           drawer: const Drawer(
             width: 288,
@@ -56,7 +58,7 @@ class AdminShell extends ConsumerWidget {
     );
   }
 
-  String _sectionTitle(AdminSection section) => switch (section) {
+  static String sectionTitle(AdminSection section) => switch (section) {
         AdminSection.dashboard => 'Dashboard',
         AdminSection.sheikhs => 'Scholars',
         AdminSection.lectures => 'Lectures',
@@ -64,6 +66,8 @@ class AdminShell extends ConsumerWidget {
         AdminSection.recitations => 'Recitations',
         AdminSection.categories => 'Categories',
         AdminSection.notifications => 'Notifications',
+        AdminSection.users => 'Users',
+        AdminSection.billing => 'Billing',
       };
 
   Widget _sectionBody(AdminSection section) {
@@ -82,9 +86,20 @@ class AdminShell extends ConsumerWidget {
         return const CategoriesAdminScreen();
       case AdminSection.notifications:
         return const NotificationsAdminScreen();
+      case AdminSection.users:
+        return const UsersAdminScreen();
+      case AdminSection.billing:
+        return const BillingAdminScreen();
     }
   }
 }
+
+/// One nav entry.
+typedef _Item = ({AdminSection section, String label, IconData icon});
+
+/// A labelled group of nav entries. Grouping beats a flat list of seven —
+/// it tells an admin where to look rather than making them read every row.
+typedef _Group = ({String label, List<_Item> items});
 
 class _Sidebar extends ConsumerWidget {
   const _Sidebar({this.inDrawer = false});
@@ -92,14 +107,72 @@ class _Sidebar extends ConsumerWidget {
   /// When shown inside the mobile Drawer, tapping a section also closes it.
   final bool inDrawer;
 
-  static const _items = <({AdminSection section, String label, IconData icon})>[
-    (section: AdminSection.dashboard, label: 'Dashboard', icon: Icons.dashboard_outlined),
-    (section: AdminSection.sheikhs, label: 'Scholars', icon: Icons.groups_outlined),
-    (section: AdminSection.lectures, label: 'Lectures', icon: Icons.headset_outlined),
-    (section: AdminSection.reciters, label: 'Reciters', icon: Icons.menu_book_outlined),
-    (section: AdminSection.recitations, label: 'Recitations', icon: Icons.graphic_eq),
-    (section: AdminSection.categories, label: 'Categories', icon: Icons.category_outlined),
-    (section: AdminSection.notifications, label: 'Notifications', icon: Icons.campaign_outlined),
+  static const _groups = <_Group>[
+    (
+      label: 'OVERVIEW',
+      items: [
+        (
+          section: AdminSection.dashboard,
+          label: 'Dashboard',
+          icon: Icons.insights_outlined
+        ),
+      ],
+    ),
+    (
+      label: 'CONTENT',
+      items: [
+        (
+          section: AdminSection.sheikhs,
+          label: 'Scholars',
+          icon: Icons.groups_outlined
+        ),
+        (
+          section: AdminSection.lectures,
+          label: 'Lectures',
+          icon: Icons.headset_outlined
+        ),
+        (
+          section: AdminSection.reciters,
+          label: 'Reciters',
+          icon: Icons.menu_book_outlined
+        ),
+        (
+          section: AdminSection.recitations,
+          label: 'Recitations',
+          icon: Icons.graphic_eq
+        ),
+        (
+          section: AdminSection.categories,
+          label: 'Categories',
+          icon: Icons.category_outlined
+        ),
+      ],
+    ),
+    (
+      label: 'AUDIENCE',
+      items: [
+        (
+          section: AdminSection.users,
+          label: 'Users',
+          icon: Icons.manage_accounts_outlined
+        ),
+      ],
+    ),
+    (
+      label: 'OPERATIONS',
+      items: [
+        (
+          section: AdminSection.billing,
+          label: 'Billing',
+          icon: Icons.payments_outlined
+        ),
+        (
+          section: AdminSection.notifications,
+          label: 'Notifications',
+          icon: Icons.campaign_outlined
+        ),
+      ],
+    ),
   ];
 
   @override
@@ -108,77 +181,105 @@ class _Sidebar extends ConsumerWidget {
     final email = ref.watch(authStateProvider).asData?.value?.email ?? 'Admin';
 
     return Container(
-      width: inDrawer ? double.infinity : 264,
-      color: AdminTheme.sidebar,
+      width: inDrawer ? double.infinity : 268,
+      decoration: const BoxDecoration(
+        color: AdminTheme.sidebar,
+        // A hairline separator instead of a shadow — crisper against the
+        // light content area.
+        border: Border(right: BorderSide(color: Color(0xFF2A2B26))),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 28, 22, 8),
-            child: Row(
+          const _Brand(),
+          const SizedBox(height: AdminTheme.space6),
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
               children: [
-                Container(
-                  width: 40,
-                  height: 40,
-                  decoration: BoxDecoration(
-                    color: AdminTheme.gold,
-                    borderRadius: BorderRadius.circular(11),
+                for (final group in _groups) ...[
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(AdminTheme.space6, 0,
+                        AdminTheme.space6, AdminTheme.space2),
+                    child: Text(
+                      group.label,
+                      style: AdminTheme.theme.textTheme.labelSmall
+                          ?.copyWith(color: Colors.white38),
+                    ),
                   ),
-                  child: const Icon(Icons.shield_moon,
-                      color: Colors.white, size: 22),
-                ),
-                const SizedBox(width: 12),
-                const Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text('Ulama Circle',
-                          style: TextStyle(
-                              color: Colors.white,
-                              fontSize: 15,
-                              fontWeight: FontWeight.w800,
-                              height: 1.1)),
-                      Text('Admin',
-                          style: TextStyle(
-                              color: Colors.white38,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w500)),
-                    ],
-                  ),
-                ),
+                  for (final item in group.items)
+                    _NavItem(
+                      label: item.label,
+                      icon: item.icon,
+                      selected: item.section == active,
+                      onTap: () {
+                        ref
+                            .read(adminSectionProvider.notifier)
+                            .select(item.section);
+                        if (inDrawer) Navigator.of(context).maybePop();
+                      },
+                    ),
+                  const SizedBox(height: AdminTheme.space5),
+                ],
               ],
             ),
           ),
-          const SizedBox(height: 20),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
-            child: Text('MENU',
-                style: TextStyle(
-                    color: Colors.white30,
-                    fontSize: 11,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 1.2)),
-          ),
-          for (final item in _items)
-            _NavItem(
-              label: item.label,
-              icon: item.icon,
-              selected: item.section == active,
-              onTap: () {
-                ref.read(adminSectionProvider.notifier).select(item.section);
-                if (inDrawer) Navigator.of(context).maybePop();
-              },
-            ),
-          const Spacer(),
           _AccountBlock(email: email),
-          const SizedBox(height: 14),
+          const SizedBox(height: AdminTheme.space3),
         ],
       ),
     );
   }
 }
 
-class _NavItem extends StatelessWidget {
+/// Wordmark: the app's own calligraphy emblem over the Petrona brand face, so
+/// the console reads as the same product as the mobile app.
+class _Brand extends StatelessWidget {
+  const _Brand();
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+          AdminTheme.space5, AdminTheme.space6, AdminTheme.space5, 0),
+      child: Row(
+        children: [
+          Container(
+            width: 42,
+            height: 42,
+            padding: const EdgeInsets.all(5),
+            decoration: BoxDecoration(
+              color: Colors.white.withValues(alpha: 0.06),
+              borderRadius: BorderRadius.circular(AdminTheme.radiusMd),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.08)),
+            ),
+            child: Image.asset(
+              'assets/images/ulama_splash_emblem.png',
+              fit: BoxFit.contain,
+              filterQuality: FilterQuality.high,
+            ),
+          ),
+          const SizedBox(width: AdminTheme.space3),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Ulama Circle', style: AdminTheme.brand(size: 17)),
+                Text(
+                  'Admin console',
+                  style: AdminTheme.theme.textTheme.bodySmall
+                      ?.copyWith(color: Colors.white38, fontSize: 11.5),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _NavItem extends StatefulWidget {
   const _NavItem({
     required this.label,
     required this.icon,
@@ -191,29 +292,68 @@ class _NavItem extends StatelessWidget {
   final VoidCallback onTap;
 
   @override
+  State<_NavItem> createState() => _NavItemState();
+}
+
+class _NavItemState extends State<_NavItem> {
+  bool _hovered = false;
+
+  @override
   Widget build(BuildContext context) {
+    final selected = widget.selected;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
-      child: Material(
-        color: selected ? AdminTheme.sidebarHover : Colors.transparent,
-        borderRadius: BorderRadius.circular(10),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(10),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AdminTheme.space3, vertical: 1),
+      child: MouseRegion(
+        onEnter: (_) => setState(() => _hovered = true),
+        onExit: (_) => setState(() => _hovered = false),
+        child: GestureDetector(
+          onTap: widget.onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 120),
+            decoration: BoxDecoration(
+              color: selected
+                  ? AdminTheme.gold.withValues(alpha: 0.14)
+                  : _hovered
+                      ? AdminTheme.sidebarHover
+                      : Colors.transparent,
+              borderRadius: BorderRadius.circular(AdminTheme.radiusSm),
+            ),
+            padding: const EdgeInsets.symmetric(vertical: AdminTheme.space3),
             child: Row(
               children: [
-                Icon(icon,
-                    size: 20,
-                    color: selected ? AdminTheme.gold : Colors.white60),
-                const SizedBox(width: 14),
-                Text(label,
+                // Gold rail on the active row — a clearer "you are here" than
+                // a tint alone, which is easy to miss on a dark ground.
+                Container(
+                  width: 3,
+                  height: 18,
+                  decoration: BoxDecoration(
+                    color: selected ? AdminTheme.gold : Colors.transparent,
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+                const SizedBox(width: AdminTheme.space3),
+                Icon(
+                  widget.icon,
+                  size: 19,
+                  color: selected
+                      ? AdminTheme.gold
+                      : (_hovered ? Colors.white : Colors.white60),
+                ),
+                const SizedBox(width: AdminTheme.space3),
+                Expanded(
+                  child: Text(
+                    widget.label,
                     style: TextStyle(
-                      color: selected ? Colors.white : Colors.white70,
+                      color: selected
+                          ? Colors.white
+                          : (_hovered ? Colors.white : Colors.white70),
                       fontWeight: selected ? FontWeight.w700 : FontWeight.w500,
                       fontSize: 14,
-                    )),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: AdminTheme.space2),
               ],
             ),
           ),
@@ -231,11 +371,13 @@ class _AccountBlock extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final initial = email.isNotEmpty ? email[0].toUpperCase() : 'A';
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 12),
-      padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+      margin: const EdgeInsets.symmetric(horizontal: AdminTheme.space3),
+      padding: const EdgeInsets.fromLTRB(AdminTheme.space3, AdminTheme.space2,
+          AdminTheme.space2, AdminTheme.space2),
       decoration: BoxDecoration(
         color: Colors.white.withValues(alpha: 0.05),
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(AdminTheme.radiusMd),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.07)),
       ),
       child: Row(
         children: [
@@ -245,13 +387,14 @@ class _AccountBlock extends ConsumerWidget {
             alignment: Alignment.center,
             decoration: const BoxDecoration(
                 color: AdminTheme.gold, shape: BoxShape.circle),
-            child: Text(initial,
-                style: const TextStyle(
-                    color: AdminTheme.sidebar,
-                    fontWeight: FontWeight.w800,
-                    fontSize: 15)),
+            child: Text(
+              initial,
+              // Dark-on-gold: white on this gold fails contrast badly.
+              style: AdminTheme.numeric(
+                  size: 15, weight: FontWeight.w800, color: AdminTheme.sidebar),
+            ),
           ),
-          const SizedBox(width: 10),
+          const SizedBox(width: AdminTheme.space2 + 2),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,

@@ -15,6 +15,11 @@
         android:name="${applicationName}"
         android:networkSecurityConfig="@xml/network_security_config"
         android:icon="@mipmap/ic_launcher">
+        <!-- Set ADMOB_APP_ID in android/gradle.properties before a production
+             release. Debug builds use Google's official sample app id. -->
+        <meta-data
+            android:name="com.google.android.gms.ads.APPLICATION_ID"
+            android:value="${admobAppId}" />
         <!-- MainActivity extends AudioServiceActivity (background audio + media
              notifications) and adds the moveTaskToBack channel for "back =
              minimise". -->

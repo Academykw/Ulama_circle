@@ -5,10 +5,29 @@ class AppConstants {
   AppConstants._();
 
   // ---- Feature flags ----
-  /// When true, offline downloads require Premium (Option A). Enforced: a
-  /// non-Premium tap on Download shows the "Downloads are Premium" sheet instead
-  /// of downloading. (Auto-caching during playback is disabled regardless.)
-  static const bool downloadsRequirePremium = true;
+  // ---- Downloads & Premium ----
+  //
+  // Tiers (see DownloadQuotaService):
+  //   Guest    — cannot download at all; prompted to create an account.
+  //   Free     — [freeDailyDownloads] per day, plus one extra per rewarded ad
+  //              watched (capped at [maxRewardedAdsPerDay]).
+  //   Premium  — unlimited, no ads, whole-series downloads.
+
+  /// Downloads a signed-in free user gets each day before the paywall/ad gate.
+  static const int freeDailyDownloads = 3;
+
+  /// How many rewarded ads a free user may watch per day for +1 download each.
+  /// Caps worst-case Storage egress at freeDailyDownloads + this.
+  static const int maxRewardedAdsPerDay = 3;
+
+  static const String premiumWeekly = 'premium_weekly';
+  static const String premiumMonthly = 'premium_monthly';
+  static const String premiumYearly = 'premium_yearly';
+  static const Set<String> premiumProductIds = {
+    premiumWeekly,
+    premiumMonthly,
+    premiumYearly,
+  };
 
   // ---- Firestore collection names ----
   static const String lecturesCollection = 'lectures';
@@ -17,8 +36,12 @@ class AppConstants {
   static const String recitersCollection = 'reciters';
   static const String recitationsCollection = 'recitations';
   static const String usersCollection = 'users';
+
   /// Admin-sent messages, mirrored into the in-app bell inbox.
   static const String announcementsCollection = 'announcements';
+
+  /// Per-user daily download allowance: users/{uid}/quota/{yyyy-MM-dd}.
+  static const String quotaSubcollection = 'quota';
   static const String adminsCollection = 'admins';
   static const String commentsSubcollection = 'comments';
   static const String playlistsSubcollection = 'playlists';
@@ -38,18 +61,24 @@ class AppConstants {
   static const String metaKeyLocale = 'app_locale'; // '' = follow system
   /// Chosen content languages (subset of supportedLanguages); empty = all.
   static const String metaKeyPreferredLanguages = 'preferred_languages';
+
   /// Whether the first-launch "choose your languages" step has been completed.
   static const String metaKeyLanguagesChosen = 'languages_chosen';
-  static const String metaKeyPlayCount = 'play_count_total'; // for review prompt
+  static const String metaKeyPlayCount =
+      'play_count_total'; // for review prompt
   static const String metaKeyReviewAsked = 'review_asked';
   static const String metaKeyNotifications = 'notifications_inbox';
+
   /// Ids of `announcements` docs the user has already seen in the bell inbox.
   static const String metaKeyReadAnnouncements = 'read_announcement_ids';
+
   /// Ids of `announcements` docs hidden from this device's inbox via "Clear".
   static const String metaKeyDismissedAnnouncements =
       'dismissed_announcement_ids';
+
   /// One-time "enable background playback" tip for aggressive-OEM devices.
   static const String metaKeyBgTipShown = 'bg_tip_shown';
+
   /// Prefix for per-topic push toggles, e.g. 'notif_pref_general_announcements'.
   static const String metaKeyNotifPrefPrefix = 'notif_pref_';
 

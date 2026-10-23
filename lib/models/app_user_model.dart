@@ -8,7 +8,17 @@ class AppUser {
   final bool isGuest;
   final List<String> favorites;
   final String avatarEmoji; // user-chosen emoji avatar; '' = default icon
-  final bool isPremium; // unlocks offline downloads
+  /// Set only by Cloud Functions (purchase verification / Play RTDN) or by an
+  /// admin in the dashboard — the Firestore rules reject client writes to it.
+  final bool isPremium;
+
+  /// When the current subscription lapses. Null means no expiry (an admin
+  /// grant). A past date means the subscription ran out, so always read
+  /// entitlement through [hasPremium] rather than [isPremium] directly.
+  final DateTime? premiumExpiresAt;
+
+  /// Play product id ('premium_monthly'...) or 'admin' for a manual grant.
+  final String premiumSource;
 
   const AppUser({
     required this.uid,
@@ -17,7 +27,18 @@ class AppUser {
     this.favorites = const [],
     this.avatarEmoji = '',
     this.isPremium = false,
+    this.premiumExpiresAt,
+    this.premiumSource = '',
   });
+
+  /// The entitlement check the app should use everywhere. Guards against a
+  /// stale isPremium left behind by a lapsed subscription (RTDN can be delayed,
+  /// and the device may be offline when it arrives).
+  bool get hasPremium {
+    if (!isPremium) return false;
+    final until = premiumExpiresAt;
+    return until == null || until.isAfter(DateTime.now());
+  }
 
   factory AppUser.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
@@ -28,6 +49,9 @@ class AppUser {
       favorites: List<String>.from(data['favorites'] as List? ?? const []),
       avatarEmoji: data['avatarEmoji'] as String? ?? '',
       isPremium: data['isPremium'] as bool? ?? false,
+      premiumExpiresAt:
+          (data['premiumExpiresAt'] as Timestamp?)?.toDate(),
+      premiumSource: data['premiumSource'] as String? ?? '',
     );
   }
 
