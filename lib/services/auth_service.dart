@@ -66,8 +66,15 @@ class AuthService {
       idToken: idToken,
       accessToken: auth.accessToken,
     );
-    final cred = await _auth.signInWithCredential(credential);
-    await _ensureUserDoc(cred.user!, isGuest: false);
+    final anonymousUser = _auth.currentUser;
+    final cred = anonymousUser?.isAnonymous ?? false
+        ? await anonymousUser!.linkWithCredential(credential)
+        : await _auth.signInWithCredential(credential);
+    if (anonymousUser?.isAnonymous ?? false) {
+      await _markGuestRegistered(cred.user!);
+    } else {
+      await _ensureUserDoc(cred.user!, isGuest: false);
+    }
     return cred;
   }
 
@@ -86,14 +93,29 @@ class AuthService {
     String password, {
     String? displayName,
   }) async {
-    final cred = await _auth.createUserWithEmailAndPassword(
+    final anonymousUser = _auth.currentUser;
+    final credential = EmailAuthProvider.credential(
       email: email.trim(),
       password: password,
     );
+    final cred = anonymousUser?.isAnonymous ?? false
+        ? await anonymousUser!.linkWithCredential(credential)
+        : await _auth.createUserWithEmailAndPassword(
+            email: email.trim(),
+            password: password,
+          );
     if (displayName != null && displayName.trim().isNotEmpty) {
       await cred.user!.updateDisplayName(displayName.trim());
     }
-    await _ensureUserDoc(cred.user!, isGuest: false, displayName: displayName);
+    if (anonymousUser?.isAnonymous ?? false) {
+      await _markGuestRegistered(cred.user!, displayName: displayName);
+    } else {
+      await _ensureUserDoc(
+        cred.user!,
+        isGuest: false,
+        displayName: displayName,
+      );
+    }
     return cred;
   }
 
@@ -194,7 +216,17 @@ class AuthService {
   }) async {
     final ref = _userDoc(user.uid);
     final snap = await ref.get();
-    if (snap.exists) return;
+    if (snap.exists) {
+      // Backfill identity fields for profiles created before email was stored,
+      // and repair legacy anonymous-upgrade records on their next sign-in.
+      if (!isGuest) {
+        await ref.set({
+          'email': user.email ?? '',
+          'isGuest': false,
+        }, SetOptions(merge: true));
+      }
+      return;
+    }
 
     final name = (displayName?.trim().isNotEmpty ?? false)
         ? displayName!.trim()
@@ -208,9 +240,32 @@ class AuthService {
         displayName: name,
         isGuest: isGuest,
       ).toFirestore(),
+      'email': user.email ?? '',
       // For the admin dashboard's "new users" metric (future signups only).
       'createdAt': FieldValue.serverTimestamp(),
     });
+  }
+
+  /// Converts an anonymous account without changing its uid, preserving every
+  /// favorite, playlist, history entry and quota document already attached to
+  /// it. Credential linking changes Firebase Auth; this updates the matching
+  /// Firestore profile so the app stops treating the user as a guest.
+  Future<void> _markGuestRegistered(
+    User user, {
+    String? displayName,
+  }) async {
+    final requestedName = displayName?.trim() ?? '';
+    final authName = user.displayName?.trim() ?? '';
+    final name = requestedName.isNotEmpty
+        ? requestedName
+        : authName.isNotEmpty
+            ? authName
+            : (user.email ?? 'User');
+    await _userDoc(user.uid).set({
+      'displayName': name,
+      'email': user.email ?? '',
+      'isGuest': false,
+    }, SetOptions(merge: true));
   }
 
   Stream<AppUser?> userDocStream(String uid) => _userDoc(uid)

@@ -27,9 +27,18 @@ final currentUserDocProvider = StreamProvider<AppUser?>((ref) {
   return ref.watch(authServiceProvider).userDocStream(uid);
 });
 
-/// Whether the current user has Premium (unlocks offline downloads).
-final isPremiumProvider = Provider<bool>((ref) =>
-    ref.watch(currentUserDocProvider).asData?.value?.isPremium ?? false);
+/// Whether the current user has an ACTIVE Premium entitlement.
+///
+/// Reads [AppUser.hasPremium], which also rejects a lapsed subscription whose
+/// isPremium flag hasn't been cleared yet (Play's renewal notifications can
+/// lag, and the device may have been offline when one arrived).
+final hasPremiumProvider = Provider<bool>((ref) =>
+    ref.watch(currentUserDocProvider).asData?.value?.hasPremium ?? false);
+
+/// Whether the signed-in user is anonymous (guest). Guests can browse and
+/// listen but must create an account to download.
+final isGuestProvider = Provider<bool>((ref) =>
+    ref.watch(currentUserDocProvider).asData?.value?.isGuest ?? false);
 
 /// Whether the current user is an admin (has an `admins/{uid}` marker doc).
 final isAdminProvider = FutureProvider<bool>((ref) async {

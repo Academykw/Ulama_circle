@@ -189,12 +189,16 @@ class _SectionTitle extends StatelessWidget {
   final String text;
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Text(text,
-            style: const TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.w800,
-                color: AdminTheme.ink)),
+        padding: const EdgeInsets.only(bottom: AdminTheme.space4),
+        child: Row(
+          children: [
+            Text(text, style: Theme.of(context).textTheme.titleLarge),
+            const SizedBox(width: AdminTheme.space3),
+            // A rule running to the edge groups the cards below under this
+            // heading without needing a box around them.
+            const Expanded(child: Divider(height: 1)),
+          ],
+        ),
       );
 }
 
@@ -213,28 +217,29 @@ class _HeroCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(22),
+      padding: const EdgeInsets.all(AdminTheme.space5),
       decoration: AdminTheme.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Container(
-            width: 44,
-            height: 44,
+            width: 40,
+            height: 40,
             decoration: BoxDecoration(
-                color: color.withValues(alpha: 0.15),
-                borderRadius: BorderRadius.circular(12)),
-            child: Icon(icon, color: color, size: 22),
+                color: color.withValues(alpha: 0.14),
+                borderRadius: BorderRadius.circular(AdminTheme.radiusMd)),
+            child: Icon(icon, color: color, size: 21),
           ),
-          const SizedBox(height: 16),
-          Text(value,
-              style: const TextStyle(
-                  fontSize: 34,
-                  fontWeight: FontWeight.w800,
-                  color: AdminTheme.ink)),
-          const SizedBox(height: 2),
-          Text(label,
-              style: const TextStyle(color: AdminTheme.subtle, fontSize: 14)),
+          const SizedBox(height: AdminTheme.space5),
+          // Tabular figures so the numbers in a row of tiles sit on the same
+          // rhythm instead of shifting with each digit's width.
+          Text(
+            value,
+            style: AdminTheme.numeric(size: 32, weight: FontWeight.w800)
+                .copyWith(letterSpacing: -0.8, height: 1.05),
+          ),
+          const SizedBox(height: AdminTheme.space1),
+          Text(label, style: Theme.of(context).textTheme.bodyMedium),
         ],
       ),
     );
@@ -249,22 +254,17 @@ class _MiniStat extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 16),
-      decoration: BoxDecoration(
-        color: AdminTheme.surface,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AdminTheme.border),
-      ),
+      padding: const EdgeInsets.symmetric(
+          horizontal: AdminTheme.space4, vertical: AdminTheme.space4),
+      decoration: AdminTheme.panel,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text('$value',
-              style: const TextStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w800,
-                  color: AdminTheme.ink)),
-          Text(label,
-              style: const TextStyle(color: AdminTheme.subtle, fontSize: 13)),
+              style: AdminTheme.numeric(size: 23, weight: FontWeight.w800)
+                  .copyWith(letterSpacing: -0.4)),
+          const SizedBox(height: AdminTheme.space1 / 2),
+          Text(label, style: Theme.of(context).textTheme.bodySmall),
         ],
       ),
     );
@@ -279,17 +279,13 @@ class _Panel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AdminTheme.space5),
       decoration: AdminTheme.card,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(title,
-              style: const TextStyle(
-                  fontSize: 15,
-                  fontWeight: FontWeight.w700,
-                  color: AdminTheme.ink)),
-          const SizedBox(height: 12),
+          Text(title, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: AdminTheme.space3),
           child,
         ],
       ),
@@ -316,17 +312,17 @@ class _RankRow extends StatelessWidget {
       child: Row(
         children: [
           Container(
-            width: 26,
-            height: 26,
+            width: 24,
+            height: 24,
             alignment: Alignment.center,
             decoration: BoxDecoration(
                 color: AdminTheme.gold.withValues(alpha: 0.18),
-                borderRadius: BorderRadius.circular(8)),
+                borderRadius: BorderRadius.circular(AdminTheme.radiusSm)),
             child: Text('$rank',
-                style: const TextStyle(
-                    color: Color(0xFF8A6A1E),
-                    fontSize: 12,
-                    fontWeight: FontWeight.w800)),
+                style: AdminTheme.numeric(
+                    size: 12,
+                    weight: FontWeight.w800,
+                    color: AdminTheme.goldDeep)),
           ),
           const SizedBox(width: 12),
           Expanded(
