@@ -25,6 +25,15 @@ class DownloadedLecture extends HiveObject {
   @HiveField(5)
   final int fileSizeBytes;
 
+  /// Added after downloads shipped. Null for records created by older builds.
+  @HiveField(6)
+  final String? sheikhId;
+
+  /// Lecture/scholar artwork captured at download time for offline grouping.
+  /// Older records fall back to the scholar's initial on a branded gradient.
+  @HiveField(7)
+  final String? artworkUrl;
+
   DownloadedLecture({
     required this.id,
     required this.title,
@@ -32,7 +41,10 @@ class DownloadedLecture extends HiveObject {
     required this.localFilePath,
     required this.downloadedAtEpoch,
     required this.fileSizeBytes,
+    this.sheikhId,
+    this.artworkUrl,
   });
 
-  DateTime get downloadedAt => DateTime.fromMillisecondsSinceEpoch(downloadedAtEpoch);
+  DateTime get downloadedAt =>
+      DateTime.fromMillisecondsSinceEpoch(downloadedAtEpoch);
 }

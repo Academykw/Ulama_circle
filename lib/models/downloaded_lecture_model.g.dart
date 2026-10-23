@@ -1,14 +1,14 @@
-// GENERATED CODE - written by hand to match what `dart run build_runner build`
-// would normally produce, so the project compiles before you've run codegen.
-// If you add/remove fields on DownloadedLecture, delete this file and run:
-//   dart run build_runner build --delete-conflicting-outputs
-// to regenerate it properly.
+// GENERATED CODE - DO NOT MODIFY BY HAND
 
 part of 'downloaded_lecture_model.dart';
 
+// **************************************************************************
+// TypeAdapterGenerator
+// **************************************************************************
+
 class DownloadedLectureAdapter extends TypeAdapter<DownloadedLecture> {
   @override
-  final int typeId = 0;
+  final typeId = 0;
 
   @override
   DownloadedLecture read(BinaryReader reader) {
@@ -21,15 +21,17 @@ class DownloadedLectureAdapter extends TypeAdapter<DownloadedLecture> {
       title: fields[1] as String,
       sheikhName: fields[2] as String,
       localFilePath: fields[3] as String,
-      downloadedAtEpoch: fields[4] as int,
-      fileSizeBytes: fields[5] as int,
+      downloadedAtEpoch: (fields[4] as num).toInt(),
+      fileSizeBytes: (fields[5] as num).toInt(),
+      sheikhId: fields[6] as String?,
+      artworkUrl: fields[7] as String?,
     );
   }
 
   @override
   void write(BinaryWriter writer, DownloadedLecture obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(8)
       ..writeByte(0)
       ..write(obj.id)
       ..writeByte(1)
@@ -41,7 +43,11 @@ class DownloadedLectureAdapter extends TypeAdapter<DownloadedLecture> {
       ..writeByte(4)
       ..write(obj.downloadedAtEpoch)
       ..writeByte(5)
-      ..write(obj.fileSizeBytes);
+      ..write(obj.fileSizeBytes)
+      ..writeByte(6)
+      ..write(obj.sheikhId)
+      ..writeByte(7)
+      ..write(obj.artworkUrl);
   }
 
   @override

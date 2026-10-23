@@ -7,7 +7,14 @@
  * firebase.json, so `firebase deploy --only hosting` always publishes them.
  *
  * Static pages served: privacy.html, delete-account.html, lecture.html
- * (deep-link landing) and .well-known/assetlinks.json (Android App Links).
+ * (deep-link landing), .well-known/assetlinks.json (Android App Links) and
+ * app-ads.txt (AdMob verification).
+ *
+ * NOTE: app-ads.txt MUST be reachable as plain text at the domain root. The
+ * catch-all rewrite in firebase.json ("**" -> /index.html) otherwise answers
+ * /app-ads.txt with the Flutter index.html at HTTP 200, which AdMob reads as a
+ * malformed file rather than a missing one. Firebase serves real static files
+ * before applying rewrites, so shipping the file here is what fixes it.
  */
 const fs = require("fs");
 const path = require("path");

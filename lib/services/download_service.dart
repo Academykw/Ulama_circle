@@ -60,6 +60,8 @@ class DownloadService {
       localFilePath: file.path,
       downloadedAtEpoch: DateTime.now().millisecondsSinceEpoch,
       fileSizeBytes: file.lengthSync(),
+      sheikhId: lecture.sheikhId,
+      artworkUrl: lecture.artworkUrl,
     );
     await _localDb.saveDownload(record);
     return record;
@@ -86,6 +88,8 @@ class DownloadService {
       localFilePath: file.path,
       downloadedAtEpoch: DateTime.now().millisecondsSinceEpoch,
       fileSizeBytes: file.existsSync() ? file.lengthSync() : 0,
+      sheikhId: lecture.sheikhId,
+      artworkUrl: lecture.artworkUrl,
     );
     await _localDb.saveDownload(record);
     return record;

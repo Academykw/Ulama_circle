@@ -7,6 +7,7 @@ import '../../../providers/content_providers.dart';
 import '../../admin_theme.dart';
 import '../../providers/admin_providers.dart';
 import '../widgets/admin_page.dart';
+import '../widgets/admin_table.dart';
 
 /// Categories CRUD — small, so the editor is a lightweight dialog.
 class CategoriesAdminScreen extends ConsumerWidget {
@@ -66,44 +67,58 @@ class CategoriesAdminScreen extends ConsumerWidget {
           }
           return Container(
             decoration: AdminTheme.card,
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: list.length,
-              separatorBuilder: (_, __) =>
-                  const Divider(height: 1, color: AdminTheme.border),
-              itemBuilder: (_, i) {
-                final c = list[i];
-                return ListTile(
-                  contentPadding:
-                      const EdgeInsets.symmetric(horizontal: 20, vertical: 4),
-                  leading: CircleAvatar(
-                    backgroundColor: AdminTheme.gold.withValues(alpha: 0.18),
-                    child: Text('${c.order}',
-                        style: const TextStyle(
-                            color: Color(0xFF8A6A1E),
-                            fontWeight: FontWeight.w700)),
+            child: Column(
+              children: [
+                const AdminTableHeader(columns: [
+                  AdminTableColumn('ORDER', width: 64),
+                  AdminTableColumn('CATEGORY'),
+                  AdminTableColumn('ACTIONS', width: adminTableActionsWidth),
+                ]),
+                const Divider(height: 1, color: AdminTheme.border),
+                Expanded(
+                  child: ListView.separated(
+                    itemCount: list.length,
+                    separatorBuilder: (_, __) =>
+                        const Divider(height: 1, color: AdminTheme.border),
+                    itemBuilder: (_, i) {
+                      final c = list[i];
+                      return Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: AdminTheme.space5,
+                          vertical: AdminTheme.space3,
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 64,
+                              child: Text(
+                                '${c.order}',
+                                style: const TextStyle(
+                                  color: AdminTheme.subtle,
+                                  fontWeight: FontWeight.w700,
+                                ),
+                              ),
+                            ),
+                            Expanded(
+                              child: Text(
+                                c.name,
+                                style: const TextStyle(
+                                  color: AdminTheme.ink,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ),
+                            AdminTableActions(
+                              onEdit: () => _edit(context, category: c),
+                              onDelete: () => _delete(context, ref, c),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
-                  title: Text(c.name,
-                      style: const TextStyle(
-                          color: AdminTheme.ink,
-                          fontWeight: FontWeight.w600)),
-                  trailing: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.edit_outlined, size: 20),
-                        color: AdminTheme.ink,
-                        onPressed: () => _edit(context, category: c),
-                      ),
-                      IconButton(
-                        icon: const Icon(Icons.delete_outline, size: 20),
-                        color: Colors.redAccent,
-                        onPressed: () => _delete(context, ref, c),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                ),
+              ],
             ),
           );
         },
