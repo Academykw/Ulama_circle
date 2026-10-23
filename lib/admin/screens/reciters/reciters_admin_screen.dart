@@ -7,6 +7,7 @@ import '../../../providers/reciter_providers.dart';
 import '../../admin_theme.dart';
 import '../../providers/admin_providers.dart';
 import '../widgets/admin_page.dart';
+import '../widgets/admin_table.dart';
 import 'reciter_editor_dialog.dart';
 
 /// Quran reciters CRUD. Deleting a reciter cascades to its recitations.
@@ -70,7 +71,13 @@ class RecitersAdminScreen extends ConsumerWidget {
             decoration: AdminTheme.card,
             child: Column(
               children: [
-                const _HeaderRow(),
+                const AdminTableHeader(columns: [
+                  AdminTableColumn('RECITER', flex: 5),
+                  AdminTableColumn('LANGUAGE', flex: 2),
+                  AdminTableColumn('SURAHS', flex: 2),
+                  AdminTableColumn('LISTENS', flex: 2),
+                  AdminTableColumn('ACTIONS', width: adminTableActionsWidth),
+                ]),
                 const Divider(height: 1, color: AdminTheme.border),
                 Expanded(
                   child: ListView.separated(
@@ -88,30 +95,6 @@ class RecitersAdminScreen extends ConsumerWidget {
             ),
           );
         },
-      ),
-    );
-  }
-}
-
-class _HeaderRow extends StatelessWidget {
-  const _HeaderRow();
-  @override
-  Widget build(BuildContext context) {
-    const style = TextStyle(
-        color: AdminTheme.subtle,
-        fontSize: 12,
-        fontWeight: FontWeight.w700,
-        letterSpacing: 0.5);
-    return const Padding(
-      padding: EdgeInsets.fromLTRB(20, 16, 20, 16),
-      child: Row(
-        children: [
-          Expanded(flex: 5, child: Text('RECITER', style: style)),
-          Expanded(flex: 2, child: Text('LANGUAGE', style: style)),
-          Expanded(flex: 2, child: Text('SURAHS', style: style)),
-          Expanded(flex: 2, child: Text('LISTENS', style: style)),
-          SizedBox(width: 96, child: Text('ACTIONS', style: style)),
-        ],
       ),
     );
   }
@@ -161,8 +144,7 @@ class _Row extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
-                          color: AdminTheme.ink,
-                          fontWeight: FontWeight.w600)),
+                          color: AdminTheme.ink, fontWeight: FontWeight.w600)),
                 ),
               ],
             ),
@@ -182,25 +164,7 @@ class _Row extends StatelessWidget {
             child: Text(Formatters.compactCount(reciter.listenCount),
                 style: const TextStyle(color: AdminTheme.subtle)),
           ),
-          SizedBox(
-            width: 96,
-            child: Row(
-              children: [
-                IconButton(
-                  tooltip: 'Edit',
-                  icon: const Icon(Icons.edit_outlined, size: 20),
-                  color: AdminTheme.ink,
-                  onPressed: onEdit,
-                ),
-                IconButton(
-                  tooltip: 'Delete',
-                  icon: const Icon(Icons.delete_outline, size: 20),
-                  color: Colors.redAccent,
-                  onPressed: onDelete,
-                ),
-              ],
-            ),
-          ),
+          AdminTableActions(onEdit: onEdit, onDelete: onDelete),
         ],
       ),
     );

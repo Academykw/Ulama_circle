@@ -8,6 +8,7 @@ import '../../../providers/reciter_providers.dart';
 import '../../admin_theme.dart';
 import '../../providers/admin_providers.dart';
 import '../widgets/admin_page.dart';
+import '../widgets/admin_table.dart';
 import 'recitation_editor_dialog.dart';
 
 /// Recitations CRUD — pick a reciter, then manage their surahs (with audio
@@ -59,8 +60,7 @@ class _RecitationsAdminScreenState
   @override
   Widget build(BuildContext context) {
     final reciters = ref.watch(recitersProvider).asData?.value ?? const [];
-    final selected =
-        reciters.where((r) => r.id == _reciterId).firstOrNull;
+    final selected = reciters.where((r) => r.id == _reciterId).firstOrNull;
 
     return AdminPage(
       title: 'Recitations',
@@ -86,8 +86,7 @@ class _RecitationsAdminScreenState
                 for (final r in reciters)
                   DropdownMenuItem(
                       value: r.id,
-                      child:
-                          Text(r.name, overflow: TextOverflow.ellipsis)),
+                      child: Text(r.name, overflow: TextOverflow.ellipsis)),
               ],
               onChanged: (v) => setState(() => _reciterId = v),
             ),
@@ -134,74 +133,81 @@ class _RecitationList extends ConsumerWidget {
         }
         return Container(
           decoration: AdminTheme.card,
-          child: ListView.separated(
-            itemCount: list.length,
-            separatorBuilder: (_, __) =>
-                const Divider(height: 1, color: AdminTheme.border),
-            itemBuilder: (_, i) {
-              final r = list[i];
-              return Padding(
-                padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                child: Row(
-                  children: [
-                    SizedBox(
-                      width: 40,
-                      child: Text('${r.order}',
-                          style: const TextStyle(color: AdminTheme.subtle)),
-                    ),
-                    Expanded(
+          child: Column(
+            children: [
+              const AdminTableHeader(columns: [
+                AdminTableColumn('#', width: 40),
+                AdminTableColumn('RECITATION'),
+                AdminTableColumn('LENGTH', width: 80),
+                AdminTableColumn('ACTIONS', width: adminTableActionsWidth),
+              ]),
+              const Divider(height: 1, color: AdminTheme.border),
+              Expanded(
+                child: ListView.separated(
+                  itemCount: list.length,
+                  separatorBuilder: (_, __) =>
+                      const Divider(height: 1, color: AdminTheme.border),
+                  itemBuilder: (_, i) {
+                    final r = list[i];
+                    return Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
                       child: Row(
                         children: [
-                          Flexible(
-                            child: Text(r.title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
-                                    color: AdminTheme.ink,
-                                    fontWeight: FontWeight.w600)),
+                          SizedBox(
+                            width: 40,
+                            child: Text('${r.order}',
+                                style:
+                                    const TextStyle(color: AdminTheme.subtle)),
                           ),
-                          if (r.kind != 'surah') ...[
-                            const SizedBox(width: 8),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                  horizontal: 8, vertical: 2),
-                              decoration: BoxDecoration(
-                                  color: AdminTheme.olive
-                                      .withValues(alpha: 0.18),
-                                  borderRadius: BorderRadius.circular(6)),
-                              child: Text(r.kindLabel,
-                                  style: const TextStyle(
-                                      color: Color(0xFF5C6B36),
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w700)),
+                          Expanded(
+                            child: Row(
+                              children: [
+                                Flexible(
+                                  child: Text(r.title,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: const TextStyle(
+                                          color: AdminTheme.ink,
+                                          fontWeight: FontWeight.w600)),
+                                ),
+                                if (r.kind != 'surah') ...[
+                                  const SizedBox(width: 8),
+                                  Container(
+                                    padding: const EdgeInsets.symmetric(
+                                        horizontal: 8, vertical: 2),
+                                    decoration: BoxDecoration(
+                                        color: AdminTheme.olive
+                                            .withValues(alpha: 0.18),
+                                        borderRadius: BorderRadius.circular(6)),
+                                    child: Text(r.kindLabel,
+                                        style: const TextStyle(
+                                            color: Color(0xFF5C6B36),
+                                            fontSize: 11,
+                                            fontWeight: FontWeight.w700)),
+                                  ),
+                                ],
+                              ],
                             ),
-                          ],
+                          ),
+                          SizedBox(
+                            width: 80,
+                            child: Text(
+                                Formatters.clock(
+                                    Duration(seconds: r.durationSeconds)),
+                                style:
+                                    const TextStyle(color: AdminTheme.subtle)),
+                          ),
+                          AdminTableActions(
+                            onEdit: () => onEdit(r),
+                            onDelete: () => onDelete(r),
+                          ),
                         ],
                       ),
-                    ),
-                    SizedBox(
-                      width: 80,
-                      child: Text(
-                          Formatters.clock(
-                              Duration(seconds: r.durationSeconds)),
-                          style: const TextStyle(color: AdminTheme.subtle)),
-                    ),
-                    IconButton(
-                      tooltip: 'Edit',
-                      icon: const Icon(Icons.edit_outlined, size: 20),
-                      color: AdminTheme.ink,
-                      onPressed: () => onEdit(r),
-                    ),
-                    IconButton(
-                      tooltip: 'Delete',
-                      icon: const Icon(Icons.delete_outline, size: 20),
-                      color: Colors.redAccent,
-                      onPressed: () => onDelete(r),
-                    ),
-                  ],
+                    );
+                  },
                 ),
-              );
-            },
+              ),
+            ],
           ),
         );
       },
