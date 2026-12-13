@@ -7,6 +7,8 @@ import '../models/app_notification.dart';
 import '../services/notification_service.dart';
 import 'firebase_service_provider.dart';
 import 'local_db_provider.dart';
+import 'auth_provider.dart';
+import 'filter_providers.dart';
 
 /// The NotificationService, built on the shared LocalDbService. Initialized in
 /// main(); this provider exposes the instance for topic toggles.
@@ -19,6 +21,13 @@ final notificationServiceProvider = Provider<NotificationService>((ref) {
 /// a freshly installed device.
 final announcementsProvider = StreamProvider<List<AppNotification>>((ref) {
   return ref.watch(firebaseServiceProvider).watchAnnouncements();
+});
+
+final personalNotificationsProvider =
+    StreamProvider<List<AppNotification>>((ref) {
+  final uid = ref.watch(currentUidProvider);
+  if (uid == null) return Stream.value(const []);
+  return ref.watch(firebaseServiceProvider).watchPersonalNotifications(uid);
 });
 
 /// The bell inbox: Firestore announcements merged with the FCM messages cached
@@ -37,26 +46,39 @@ final announcementsProvider = StreamProvider<List<AppNotification>>((ref) {
 /// for the local side, so it rebuilds on either.
 final inboxProvider = Provider<List<AppNotification>>((ref) {
   final db = ref.watch(localDbServiceProvider);
+  final languages = ref.watch(preferredLanguagesProvider);
+  bool visible(AppNotification notification) {
+    for (final language in AppConstants.supportedLanguages) {
+      if (notification.topic == AppConstants.lectureLanguageTopic(language)) {
+        return db.notifPref(AppConstants.topicNewLectures) &&
+            (languages.isEmpty || languages.contains(language));
+      }
+    }
+    return !AppConstants.notificationTopics.any((item) =>
+        item.topic == notification.topic && !db.notifPref(item.topic));
+  }
+
   // Rebuild when the local cache or the read/dismissed sets change.
   ref.watch(_localInboxRevisionProvider);
 
   final readIds = db.readAnnouncementIds();
   final dismissed = db.dismissedAnnouncementIds();
-  final togglable = {for (final t in AppConstants.notificationTopics) t.topic};
 
   final merged = <String, AppNotification>{};
   for (final n in db.notifications()) {
-    merged[n.id] = n;
+    if (!dismissed.contains(n.id) && visible(n)) merged[n.id] = n;
   }
   final announcements =
       ref.watch(announcementsProvider).value ?? const <AppNotification>[];
-  for (final a in announcements) {
+  final personal = ref.watch(personalNotificationsProvider).asData?.value ??
+      const <AppNotification>[];
+  for (final a in [...announcements, ...personal]) {
     if (dismissed.contains(a.id)) {
       merged.remove(a.id);
       continue;
     }
     // Only the user-facing topics are filterable; anything else always shows.
-    if (togglable.contains(a.topic) && !db.notifPref(a.topic)) {
+    if (!visible(a)) {
       merged.remove(a.id);
       continue;
     }

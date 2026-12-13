@@ -9,6 +9,8 @@ import '../../models/app_notification.dart';
 import '../../providers/local_db_provider.dart';
 import '../../providers/notification_providers.dart';
 import '../../widgets/empty_state.dart';
+import '../premium/premium_screen.dart';
+import '../support/support_screens.dart';
 
 /// The bell inbox — admin announcements read from Firestore merged with the FCM
 /// messages cached locally, newest first (see [inboxProvider]). Opening the
@@ -33,9 +35,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Future<void> _markRead() async {
     if (!mounted) return;
     final db = ref.read(localDbServiceProvider);
+    // Capture the visible inbox while the widget owns a valid ref. The local
+    // write can finish after navigation has disposed this screen.
+    final ids = ref.read(inboxProvider).map((n) => n.id).toList();
     await db.markAllNotificationsRead();
-    await db.markAnnouncementsRead(
-        ref.read(inboxProvider).map((n) => n.id).toList());
+    await db.markAnnouncementsRead(ids);
   }
 
   Future<void> _clear() async {
@@ -104,6 +108,7 @@ class _NotificationRowState extends State<_NotificationRow> {
     'lecture': Px.playCircleFill,
     'reciter': Px.bookOpen,
     'ramadan': Px.moonStars,
+    'support': Px.chatCircleText,
   };
 
   /// Roughly how much body text fits in the clamped three lines — below this a
@@ -113,11 +118,22 @@ class _NotificationRowState extends State<_NotificationRow> {
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
+    final isPremiumNotice =
+        item.type == 'premium' || item.type == 'premium_expired';
     final icon = _icons[item.type] ?? Px.bell;
     final canExpand = item.body.length > _clampChars;
 
     return InkWell(
-      onTap: canExpand ? () => setState(() => _expanded = !_expanded) : null,
+      onTap: item.type == 'support'
+          ? () => Navigator.of(context).push(
+              MaterialPageRoute(builder: (_) => const SupportChatScreen()))
+          : isPremiumNotice
+              ? () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const PremiumScreen()),
+                  )
+              : canExpand
+                  ? () => setState(() => _expanded = !_expanded)
+                  : null,
       child: Container(
         color: item.read
             ? Colors.transparent
@@ -134,7 +150,10 @@ class _NotificationRowState extends State<_NotificationRow> {
                 color: AppColors.goldMid.withValues(alpha: 0.14),
                 shape: BoxShape.circle,
               ),
-              child: PxIcon(icon, color: AppColors.gold, size: 21),
+              child: isPremiumNotice
+                  ? const Icon(Icons.workspace_premium,
+                      color: AppColors.gold, size: 21)
+                  : PxIcon(icon, color: AppColors.gold, size: 21),
             ),
             const SizedBox(width: 14),
             Expanded(
@@ -158,8 +177,8 @@ class _NotificationRowState extends State<_NotificationRow> {
                       const SizedBox(width: 8),
                       Text(
                         Formatters.timeAgo(item.receivedAt),
-                        style: TextStyle(
-                            color: AppColors.mutedText, fontSize: 12),
+                        style:
+                            TextStyle(color: AppColors.mutedText, fontSize: 12),
                       ),
                       if (!item.read) ...[
                         const SizedBox(width: 8),

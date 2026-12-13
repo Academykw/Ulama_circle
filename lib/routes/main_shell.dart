@@ -2,15 +2,16 @@ import 'dart:async';
 
 import 'package:app_links/app_links.dart';
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../core/icons/px.dart';
 import '../core/theme/app_theme.dart';
-import '../core/utils/app_background.dart';
+import '../core/utils/app_exit.dart';
 import '../core/utils/play_lecture.dart';
 import '../l10n/app_localizations.dart';
+import '../providers/ads_providers.dart';
+import '../providers/auth_provider.dart';
 import '../providers/connectivity_provider.dart';
 import '../providers/content_providers.dart';
 import '../providers/firebase_service_provider.dart';
@@ -19,6 +20,9 @@ import '../providers/notification_providers.dart';
 import '../providers/player_provider.dart';
 import '../providers/premium_purchase_provider.dart';
 import '../services/app_updates_service.dart';
+import '../services/ota_patch_service.dart';
+import '../services/notification_service.dart';
+import '../screens/support/support_screens.dart';
 import '../screens/home/home_screen.dart';
 import '../screens/library/library_screen.dart';
 import '../screens/profile/profile_screen.dart';
@@ -34,59 +38,123 @@ class MainShell extends ConsumerStatefulWidget {
   ConsumerState<MainShell> createState() => _MainShellState();
 }
 
-class _MainShellState extends ConsumerState<MainShell> {
+class _MainShellState extends ConsumerState<MainShell>
+    with WidgetsBindingObserver {
+  static const _exitWindow = Duration(seconds: 2);
   int _index = 0;
   DateTime? _lastBackPress;
+  bool _exitInProgress = false;
+  bool _patchPromptShown = false;
   AppLinks? _appLinks;
   StreamSubscription<Uri>? _linkSub;
+  StreamSubscription<String>? _supportTapSub;
+  bool _supportRouteOpen = false;
 
   // Kept alive via IndexedStack so each tab preserves its scroll position.
   static const _tabs = [HomeScreen(), LibraryScreen(), ProfileScreen()];
 
-  /// Back handling (hybrid):
-  ///   • From Library/Profile → return to Home.
-  ///   • On Home WITH a track loaded → minimise the app (audio keeps playing);
-  ///     the user closes it from Recents, or stops audio from the notification.
-  ///   • On Home with nothing playing → double-press to exit.
+  /// Back returns other tabs to Home. Only two presses on Home close the app.
   void _onBack() {
+    if (_exitInProgress) return;
     if (_index != 0) {
-      setState(() => _index = 0);
-      return;
-    }
-    // Something is loaded → minimise instead of closing, so playback survives.
-    if (ref.read(currentLectureProvider) != null) {
-      moveAppToBackground();
+      _selectTab(0);
       return;
     }
     final now = DateTime.now();
     if (_lastBackPress == null ||
-        now.difference(_lastBackPress!) > const Duration(seconds: 2)) {
+        now.difference(_lastBackPress!) > _exitWindow) {
       _lastBackPress = now;
       ScaffoldMessenger.of(context)
         ..hideCurrentSnackBar()
         ..showSnackBar(SnackBar(
           content: Text(L10n.of(context).pressBackToExit),
-          duration: const Duration(seconds: 2),
+          duration: _exitWindow,
         ));
       return;
     }
-    SystemNavigator.pop();
+    _lastBackPress = null;
+    ScaffoldMessenger.of(context).hideCurrentSnackBar();
+    unawaited(_exitApp());
+  }
+
+  void _selectTab(int index) {
+    if (_index == index) return;
+    _lastBackPress = null;
+    setState(() => _index = index);
+  }
+
+  Future<void> _exitApp() async {
+    _exitInProgress = true;
+    try {
+      try {
+        await ref.read(playbackControllerProvider).stopForExit();
+      } catch (error) {
+        debugPrint('Could not finish playback cleanup: $error');
+      }
+      await closeApp();
+    } finally {
+      _exitInProgress = false;
+    }
   }
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // Deferred to here (not main()) so the OS notification-permission prompt
     // appears over the app, not over the splash. Then, on affected OEMs, a
     // one-time background-playback tip.
     WidgetsBinding.instance.addPostFrameCallback((_) => _startupTasks());
+    _supportTapSub = NotificationService.supportOpens.listen(_openSupport);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final uid = NotificationService.takePendingSupportUid();
+      if (uid != null) _openSupport(uid);
+    });
     _initDeepLinks();
   }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _linkSub?.cancel();
+    _supportTapSub?.cancel();
     super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) unawaited(_checkOtaPatch());
+  }
+
+  Future<void> _openSupport(String uid) async {
+    if (!mounted || ref.read(currentUidProvider) != uid) {
+      return;
+    }
+    NotificationService.takePendingSupportUid();
+    if (_supportRouteOpen) return;
+    _supportRouteOpen = true;
+    try {
+      await Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => const SupportChatScreen()));
+    } finally {
+      _supportRouteOpen = false;
+    }
+  }
+
+  Future<void> _checkOtaPatch() async {
+    if (_patchPromptShown) return;
+    final ready = await OtaPatchService.checkAndDownload();
+    if (!ready || !mounted || _patchPromptShown) return;
+    _patchPromptShown = true;
+    // Never close the app on its own: someone may be mid-lecture. The patch
+    // also applies by itself the next time the app is fully closed.
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+      content: const Text(
+          'An update is ready. Close and reopen the app to apply it.'),
+      duration: const Duration(seconds: 10),
+      action: SnackBarAction(label: 'Close now', onPressed: _exitApp),
+    ));
   }
 
   /// Handles shared lecture links (https://iscollection.web.app/lecture/{id} or
@@ -108,7 +176,7 @@ class _MainShellState extends ConsumerState<MainShell> {
       try {
         final lecture = await ref.read(firebaseServiceProvider).getLecture(id);
         if (lecture != null && mounted) {
-          setState(() => _index = 0); // ensure we're on a tab with a Navigator
+          _selectTab(0);
           openLecture(context, ref, lecture);
         }
       } catch (_) {/* ignore bad links */}
@@ -131,6 +199,7 @@ class _MainShellState extends ConsumerState<MainShell> {
     // pull any available update, and — if the user has listened enough —
     // ask once for a review at this calm moment.
     await AppUpdatesService.checkForUpdate();
+    await _checkOtaPatch();
     await AppUpdatesService.maybeRequestReview(
         ref.read(localDbServiceProvider));
   }
@@ -148,6 +217,9 @@ class _MainShellState extends ConsumerState<MainShell> {
     // Listen from app startup so restored/pending Play purchases are processed
     // even when the paywall is not currently open.
     ref.watch(premiumPurchaseProvider);
+    // Fetches the Remote Config ad settings and keeps an interstitial ready
+    // for users who see ads. Does nothing for Premium users.
+    ref.watch(interstitialPreloaderProvider);
     // Surface playback network errors anywhere in the app as a brief toast.
     ref.listen(playerErrorProvider, (prev, next) {
       if (!next.hasValue || next.value == null) return;
@@ -191,7 +263,7 @@ class _MainShellState extends ConsumerState<MainShell> {
             const MiniPlayer(),
             _NavBar(
               index: _index,
-              onSelect: (i) => setState(() => _index = i),
+              onSelect: _selectTab,
             ),
           ],
         ),
