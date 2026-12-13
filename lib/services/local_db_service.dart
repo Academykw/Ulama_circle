@@ -21,8 +21,8 @@ class LocalDbService {
   /// Call once during app startup, after `Hive.initFlutter()`.
   Future<void> init() async {
     Hive.registerAdapters(); // from hive_registrar.g.dart
-    _downloads =
-        await Hive.openBox<DownloadedLecture>(AppConstants.downloadedLecturesBox);
+    _downloads = await Hive.openBox<DownloadedLecture>(
+        AppConstants.downloadedLecturesBox);
     _meta = await Hive.openBox(AppConstants.appMetaBox);
   }
 
@@ -35,7 +35,8 @@ class LocalDbService {
   DownloadedLecture? getDownload(String lectureId) => _downloads.get(lectureId);
 
   /// Local file path for a downloaded lecture, or null if not downloaded.
-  String? localPathFor(String lectureId) => _downloads.get(lectureId)?.localFilePath;
+  String? localPathFor(String lectureId) =>
+      _downloads.get(lectureId)?.localFilePath;
 
   Future<void> saveDownload(DownloadedLecture record) =>
       _downloads.put(record.id, record);
@@ -69,7 +70,8 @@ class LocalDbService {
   // ---------------------------------------------------------------------------
 
   bool get onboardingSeen =>
-      _meta.get(AppConstants.metaKeyOnboardingSeen, defaultValue: false) as bool;
+      _meta.get(AppConstants.metaKeyOnboardingSeen, defaultValue: false)
+          as bool;
 
   Future<void> setOnboardingSeen(bool value) =>
       _meta.put(AppConstants.metaKeyOnboardingSeen, value);
@@ -83,7 +85,8 @@ class LocalDbService {
 
   /// Theme mode persisted as a string: 'system' | 'light' | 'dark'.
   String get themeMode =>
-      _meta.get(AppConstants.metaKeyThemeMode, defaultValue: 'system') as String;
+      _meta.get(AppConstants.metaKeyThemeMode, defaultValue: 'system')
+          as String;
 
   Future<void> setThemeMode(String mode) =>
       _meta.put(AppConstants.metaKeyThemeMode, mode);
@@ -196,7 +199,9 @@ class LocalDbService {
   Future<void> upsertHistory(HistoryEntry entry) async {
     final list = history().where((e) => e.id != entry.id).toList();
     list.insert(0, entry);
-    if (list.length > _historyLimit) list.removeRange(_historyLimit, list.length);
+    if (list.length > _historyLimit) {
+      list.removeRange(_historyLimit, list.length);
+    }
     await _writeHistory(list);
   }
 
@@ -237,8 +242,8 @@ class LocalDbService {
     final raw = _meta.get(AppConstants.metaKeyNotifications) as List?;
     if (raw == null) return const [];
     return raw
-        .map((e) =>
-            AppNotification.fromMap(Map<String, dynamic>.from(e as Map)))
+        .map(
+            (e) => AppNotification.fromMap(Map<String, dynamic>.from(e as Map)))
         .toList();
   }
 
@@ -257,12 +262,14 @@ class LocalDbService {
   }
 
   Future<void> markAllNotificationsRead() async {
-    final list = notifications().map((n) => n.copyWith(read: true)).toList();
+    final current = notifications();
+    if (current.every((notification) => notification.read)) return;
+    final list = current.map((n) => n.copyWith(read: true)).toList();
     await _writeNotifications(list);
   }
 
-  Future<void> clearNotifications() => _meta.delete(
-      AppConstants.metaKeyNotifications);
+  Future<void> clearNotifications() =>
+      _meta.delete(AppConstants.metaKeyNotifications);
 
   /// Reactive handle so the bell + inbox rebuild as notifications change —
   /// covers both the locally cached FCM messages and the read marks kept for
@@ -271,6 +278,8 @@ class LocalDbService {
         AppConstants.metaKeyNotifications,
         AppConstants.metaKeyReadAnnouncements,
         AppConstants.metaKeyDismissedAnnouncements,
+        for (final topic in AppConstants.notificationTopics)
+          '${AppConstants.metaKeyNotifPrefPrefix}${topic.topic}',
       ]);
 
   // ---- Read/dismissed state for `announcements` docs ----
@@ -310,15 +319,15 @@ class LocalDbService {
 
   /// "Clear" in the inbox hides the announcements the user has seen — the docs
   /// themselves stay put (only an admin can delete those).
-  Future<void> dismissAnnouncements(Iterable<String> ids) =>
-      _putIdSet(AppConstants.metaKeyDismissedAnnouncements,
-          dismissedAnnouncementIds()..addAll(ids));
+  Future<void> dismissAnnouncements(Iterable<String> ids) => _putIdSet(
+      AppConstants.metaKeyDismissedAnnouncements,
+      dismissedAnnouncementIds()..addAll(ids));
 
   // ---- Push notification topic preferences (default on) ----
 
-  bool notifPref(String topic) => _meta.get(
-      '${AppConstants.metaKeyNotifPrefPrefix}$topic',
-      defaultValue: true) as bool;
+  bool notifPref(String topic) =>
+      _meta.get('${AppConstants.metaKeyNotifPrefPrefix}$topic',
+          defaultValue: true) as bool;
 
   Future<void> setNotifPref(String topic, bool value) =>
       _meta.put('${AppConstants.metaKeyNotifPrefPrefix}$topic', value);

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/app_localizations.dart';
 import '../../providers/content_providers.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 import 'widgets/banner_carousel.dart';
 import 'widgets/browse_grid.dart';
 import 'widgets/continue_listening.dart';
@@ -46,6 +47,9 @@ class HomeScreen extends ConsumerWidget {
               SliverToBoxAdapter(child: SizedBox(height: 24)),
               SliverToBoxAdapter(child: FreshContent()),
               SliverToBoxAdapter(child: SizedBox(height: 24)),
+              // Mid-feed: below the fold, away from navigation and playback
+              // controls. Collapses to nothing for Premium users.
+              SliverToBoxAdapter(child: InlineBannerAd()),
               SliverToBoxAdapter(child: QuranRecitations()),
               SliverToBoxAdapter(child: SizedBox(height: 24)),
               SliverToBoxAdapter(child: TrendingNow()),
@@ -90,8 +94,7 @@ class SectionHeader extends StatelessWidget {
                   const SizedBox(height: 2),
                   Text(
                     subtitle!,
-                    style: TextStyle(
-                        color: AppColors.mutedText, fontSize: 13),
+                    style: TextStyle(color: AppColors.mutedText, fontSize: 13),
                   ),
                 ],
               ],

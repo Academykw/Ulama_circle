@@ -28,8 +28,7 @@ class HomeSearchBar extends StatelessWidget {
           ),
           child: Row(
             children: [
-              PxIcon(Px.magnifyingGlass,
-                  color: AppColors.mutedText, size: 20),
+              PxIcon(Px.magnifyingGlass, color: AppColors.mutedText, size: 20),
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
