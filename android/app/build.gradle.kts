@@ -16,6 +16,9 @@ val keystorePropertiesFile = rootProject.file("key.properties")
 if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
+val configuredAdmobAppId = providers.gradleProperty("ADMOB_APP_ID").orNull
+    ?: System.getenv("ADMOB_APP_ID")
+val admobSampleAppId = "ca-app-pub-3940256099942544~3347511713"
 android {
     namespace = "com.ulama.circle.lectures.ulama_circle"
     compileSdk = 36
@@ -35,6 +38,10 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // A sample id keeps local/debug builds safe. Production ads remain
+        // disabled in Dart until their ad-unit id is supplied as a dart-define.
+        manifestPlaceholders["admobAppId"] =
+            configuredAdmobAppId ?: admobSampleAppId
     }
 
     signingConfigs {

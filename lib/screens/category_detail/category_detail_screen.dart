@@ -6,7 +6,9 @@ import '../../core/theme/app_theme.dart';
 import '../../models/category_model.dart';
 import '../../models/lecture_model.dart';
 import '../../core/utils/play_lecture.dart';
+import '../../providers/ads_providers.dart';
 import '../../providers/firebase_service_provider.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 import '../../widgets/download_button.dart';
 import '../../widgets/lecture_list_tile.dart';
 import '../../widgets/mini_player.dart';
@@ -38,6 +40,10 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
     super.initState();
     _scroll.addListener(_onScroll);
     _loadMore();
+    // Respects the shared frequency cap and never fires while audio is playing.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowInterstitial(ref);
+    });
   }
 
   @override
@@ -104,12 +110,17 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
       );
     }
 
+    final withAd = _lectures.length >= 12;
     return ListView.builder(
       controller: _scroll,
       padding: const EdgeInsets.symmetric(vertical: 12),
-      itemCount: _lectures.length + (_hasMore ? 1 : 0),
+      itemCount: _lectures.length + (withAd ? 1 : 0) + (_hasMore ? 1 : 0),
       itemBuilder: (context, i) {
-        if (i >= _lectures.length) {
+        if (withAd && i == 8) {
+          return const InlineBannerAd(spacingAfter: 16);
+        }
+        final index = withAd && i > 8 ? i - 1 : i;
+        if (index >= _lectures.length) {
           return const Padding(
             padding: EdgeInsets.all(16),
             child: Center(
@@ -117,13 +128,13 @@ class _CategoryDetailScreenState extends ConsumerState<CategoryDetailScreen> {
                     color: AppColors.gold, strokeWidth: 2)),
           );
         }
-        final lecture = _lectures[i];
+        final lecture = _lectures[index];
         return LectureListTile(
           lecture: lecture,
           trailing: DownloadButton(lecture: lecture),
           // Tap = play instantly + cache silently; the whole list is the queue.
-          onTap: () =>
-              openLecture(context, ref, lecture, queue: _lectures, index: i),
+          onTap: () => openLecture(context, ref, lecture,
+              queue: _lectures, index: index),
         );
       },
     );

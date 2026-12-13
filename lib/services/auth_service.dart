@@ -4,6 +4,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 
 import '../core/constants/app_constants.dart';
 import '../models/app_user_model.dart';
+import 'notification_service.dart';
 
 /// Thin wrapper over FirebaseAuth + the `users/{uid}` Firestore doc.
 ///
@@ -20,6 +21,8 @@ class AuthService {
 
   /// Emits on sign-in / sign-out. The app's routing listens to this.
   Stream<User?> authStateChanges() => _auth.authStateChanges();
+
+  Stream<User?> userChanges() => _auth.userChanges();
 
   User? get currentUser => _auth.currentUser;
 
@@ -120,6 +123,7 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    await NotificationService.unregisterCurrentDevice();
     // Best-effort Google sign-out so the next Google login re-prompts the
     // account picker; ignore if Google was never used this session.
     try {
@@ -131,6 +135,56 @@ class AuthService {
   Future<void> sendPasswordReset(String email) =>
       _auth.sendPasswordResetEmail(email: email.trim());
 
+  Future<void> updateDisplayName(String name) async {
+    final user = _auth.currentUser;
+    if (user == null || user.isAnonymous) {
+      throw FirebaseAuthException(code: 'user-signed-out');
+    }
+    final trimmed = name.trim();
+    if (trimmed.isEmpty || trimmed.runes.length > 60) {
+      throw ArgumentError('Enter a display name of 1 to 60 characters.');
+    }
+    await user.updateDisplayName(trimmed);
+    if (_auth.currentUser?.uid != user.uid) {
+      throw FirebaseAuthException(code: 'user-signed-out');
+    }
+    await _userDoc(user.uid).set(
+      {'displayName': trimmed},
+      SetOptions(merge: true),
+    );
+  }
+
+  Future<void> changePassword(
+      String currentPassword, String newPassword) async {
+    final user = await _confirmPassword(currentPassword);
+    await user.updatePassword(newPassword);
+  }
+
+  Future<void> requestEmailChange(
+      String currentPassword, String newEmail) async {
+    final user = await _confirmPassword(currentPassword);
+    await user.verifyBeforeUpdateEmail(newEmail.trim());
+  }
+
+  Future<User> _confirmPassword(String password) async {
+    final user = _auth.currentUser;
+    if (user == null) throw FirebaseAuthException(code: 'user-signed-out');
+    final email = user.email;
+    if (email == null ||
+        !user.providerData
+            .any((provider) => provider.providerId == 'password')) {
+      throw FirebaseAuthException(code: 'password-provider-required');
+    }
+    final result = await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+    final confirmed = result.user;
+    if (confirmed == null || _auth.currentUser?.uid != user.uid) {
+      throw FirebaseAuthException(code: 'user-signed-out');
+    }
+    return confirmed;
+  }
+
   /// Permanently deletes the signed-in user's account and all their Firestore
   /// data. **Irreversible.** Firebase blocks account deletion when the last
   /// sign-in is stale, so we re-authenticate and retry once (Google users are
@@ -138,6 +192,7 @@ class AuthService {
   Future<void> deleteAccount() async {
     final user = _auth.currentUser;
     if (user == null) return;
+    await NotificationService.unregisterCurrentDevice();
 
     // 1. Firestore data first, while we still hold the uid + auth context:
     //    the playlists subcollection, then the user doc (favorites/history are

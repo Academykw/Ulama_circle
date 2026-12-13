@@ -83,7 +83,6 @@ class _BannerCarouselState extends ConsumerState<BannerCarousel> {
       },
     );
   }
-
 }
 
 class _BannerCard extends ConsumerWidget {
