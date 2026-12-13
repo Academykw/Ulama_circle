@@ -28,7 +28,8 @@ class TrendingNow extends ConsumerWidget {
       loading: () => const SizedBox(
         height: _rowHeight + 60,
         child: Center(
-          child: CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
+          child:
+              CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
         ),
       ),
       error: (_, __) => const SizedBox.shrink(),
@@ -90,7 +91,8 @@ class _TrendingCard extends StatelessWidget {
         decoration: BoxDecoration(
           color: AppColors.surfaceDark,
           borderRadius: BorderRadius.circular(16),
-          border: Border.all(color: AppColors.mutedText.withValues(alpha: 0.12)),
+          border:
+              Border.all(color: AppColors.mutedText.withValues(alpha: 0.12)),
         ),
         child: Row(
           children: [
@@ -144,8 +146,7 @@ class _TrendingCard extends StatelessWidget {
                     '${lecture.sheikhName}  ·  ${Formatters.compactCount(lecture.playCount)} plays',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                        color: AppColors.mutedText, fontSize: 12),
+                    style: TextStyle(color: AppColors.mutedText, fontSize: 12),
                   ),
                 ],
               ),

@@ -16,6 +16,7 @@ import '../../widgets/language_chips.dart';
 import '../../widgets/lecture_list_tile.dart';
 import '../../widgets/mini_player.dart';
 import '../../widgets/network_loading.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 
 /// Full "Trending" screen — opened from the Home "Trending" browse card and the
 /// "Trending Now" See All. Search + collapsible Filters & Sorting over the
@@ -79,6 +80,7 @@ class _TrendingScreenState extends ConsumerState<TrendingScreen> {
             onRetry: () => ref.invalidate(allTrendingLecturesProvider)),
         data: (all) {
           final list = _apply(all, langFilter);
+          final withAd = list.length >= 12 && _query.trim().isEmpty;
           return Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -156,18 +158,23 @@ class _TrendingScreenState extends ConsumerState<TrendingScreen> {
                         icon: Icons.search_off, title: 'Nothing matches')
                     : ListView.builder(
                         padding: const EdgeInsets.symmetric(vertical: 8),
-                        itemCount: list.length,
-                        itemBuilder: (context, i) => LectureListTile(
-                          lecture: list[i],
-                          accent:
-                              i.isEven ? AppColors.gold : AppColors.olive,
-                          onTap: () => openLecture(context, ref, list[i],
-                              queue: list, index: i),
-                          trailing: _PlayDot(
+                        itemCount: list.length + (withAd ? 1 : 0),
+                        itemBuilder: (context, row) {
+                          if (withAd && row == 8) {
+                            return const InlineBannerAd(spacingAfter: 16);
+                          }
+                          final i = withAd && row > 8 ? row - 1 : row;
+                          return LectureListTile(
+                            lecture: list[i],
+                            accent: i.isEven ? AppColors.gold : AppColors.olive,
                             onTap: () => openLecture(context, ref, list[i],
                                 queue: list, index: i),
-                          ),
-                        ),
+                            trailing: _PlayDot(
+                              onTap: () => openLecture(context, ref, list[i],
+                                  queue: list, index: i),
+                            ),
+                          );
+                        },
                       ),
               ),
             ],
@@ -233,8 +240,9 @@ class _FiltersHeader extends StatelessWidget {
               ),
               child: Text('$activeCount active',
                   style: TextStyle(
-                      color:
-                          activeCount > 0 ? AppColors.gold : AppColors.mutedText,
+                      color: activeCount > 0
+                          ? AppColors.gold
+                          : AppColors.mutedText,
                       fontSize: 11,
                       fontWeight: FontWeight.w600)),
             ),
