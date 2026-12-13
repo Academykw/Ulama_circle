@@ -35,3 +35,15 @@ Future<void> shareScholar(String name) {
         'Download free on Google Play:\n$kPlayStoreUrl',
   ));
 }
+
+/// Share the app with a Sadaqah Jariyah intention so others benefit from
+/// authentic lectures and Qur'an recitation.
+Future<void> shareSadaqahJariyah() {
+  return SharePlus.instance.share(ShareParams(
+    subject: 'Ulama Circle — Share Beneficial Knowledge',
+    text: '"Whoever guides someone to goodness will have a reward like the '
+        'one who did it." (Sahih Muslim)\n\n'
+        'Listen to authentic Islamic lectures & Qur\'an recitations free on '
+        'Ulama Circle:\n$kPlayStoreUrl',
+  ));
+}

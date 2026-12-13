@@ -25,7 +25,8 @@ class QuranRecitations extends ConsumerWidget {
       loading: () => const SizedBox(
         height: _rowHeight + 60,
         child: Center(
-          child: CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
+          child:
+              CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
         ),
       ),
       error: (_, __) => const SizedBox.shrink(),
@@ -52,8 +53,7 @@ class QuranRecitations extends ConsumerWidget {
                   reciter: list[i],
                   onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(
-                        builder: (_) =>
-                            ReciterDetailScreen(reciter: list[i])),
+                        builder: (_) => ReciterDetailScreen(reciter: list[i])),
                   ),
                 ),
               ),

@@ -5,27 +5,47 @@ import '../../core/icons/px.dart';
 import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../l10n/app_localizations.dart';
+import '../../models/lecture_model.dart';
 import '../../models/reciter_model.dart';
 import '../../models/recitation_model.dart';
+import '../../providers/ads_providers.dart';
 import '../../providers/player_provider.dart';
 import '../../providers/reciter_providers.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/mini_player.dart';
 import '../../widgets/network_loading.dart';
+import '../../widgets/series_download_button.dart';
 import '../player/player_screen.dart';
 import 'widgets/reciter_cover.dart';
 
-/// A single reciter: cover + Play All / Shuffle + the ordered list of surahs.
+/// A single reciter: cover + Play All / Shuffle + Download All + surahs.
 /// Recitations play through the normal player via [RecitationModel.toLecture].
-class ReciterDetailScreen extends ConsumerWidget {
+class ReciterDetailScreen extends ConsumerStatefulWidget {
   const ReciterDetailScreen({super.key, required this.reciter});
 
   final ReciterModel reciter;
 
-  void _playAll(BuildContext context, WidgetRef ref,
-      List<RecitationModel> recitations, int index) {
-    final lectures =
-        recitations.map((r) => r.toLecture(artwork: reciter.coverUrl)).toList();
+  @override
+  ConsumerState<ReciterDetailScreen> createState() =>
+      _ReciterDetailScreenState();
+}
+
+class _ReciterDetailScreenState extends ConsumerState<ReciterDetailScreen> {
+  @override
+  void initState() {
+    super.initState();
+    // Respects the shared frequency cap and never fires while audio is playing.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowInterstitial(ref);
+    });
+  }
+
+  void _playAll(
+      BuildContext context, List<RecitationModel> recitations, int index) {
+    final lectures = recitations
+        .map((r) => r.toLecture(artwork: widget.reciter.coverUrl))
+        .toList();
     ref
         .read(playbackControllerProvider)
         .playQueue(lectures, index, isRecitation: true);
@@ -33,10 +53,10 @@ class ReciterDetailScreen extends ConsumerWidget {
         .push(MaterialPageRoute(builder: (_) => const PlayerScreen()));
   }
 
-  void _shuffle(BuildContext context, WidgetRef ref,
-      List<RecitationModel> recitations) {
-    final lectures =
-        recitations.map((r) => r.toLecture(artwork: reciter.coverUrl)).toList();
+  void _shuffle(BuildContext context, List<RecitationModel> recitations) {
+    final lectures = recitations
+        .map((r) => r.toLecture(artwork: widget.reciter.coverUrl))
+        .toList();
     final controller = ref.read(playbackControllerProvider);
     controller.playQueue(lectures, 0, isRecitation: true);
     if (!ref.read(playerQueueProvider).shuffle) controller.toggleShuffle();
@@ -45,7 +65,8 @@ class ReciterDetailScreen extends ConsumerWidget {
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
+    final reciter = widget.reciter;
     final recitations = ref.watch(recitationsByReciterProvider(reciter.id));
 
     return Scaffold(
@@ -67,16 +88,20 @@ class ReciterDetailScreen extends ConsumerWidget {
             onRetry: () =>
                 ref.invalidate(recitationsByReciterProvider(reciter.id))),
         data: (list) {
+          final lectures =
+              list.map((r) => r.toLecture(artwork: reciter.coverUrl)).toList();
+          final withAd = list.length >= 12;
           return CustomScrollView(
             slivers: [
               SliverToBoxAdapter(
                 child: _Header(
                   reciter: reciter,
                   count: list.length,
+                  lectures: lectures,
                   onPlayAll:
-                      list.isEmpty ? null : () => _playAll(context, ref, list, 0),
+                      list.isEmpty ? null : () => _playAll(context, list, 0),
                   onShuffle:
-                      list.isEmpty ? null : () => _shuffle(context, ref, list),
+                      list.isEmpty ? null : () => _shuffle(context, list),
                 ),
               ),
               if (list.isEmpty)
@@ -88,12 +113,21 @@ class ReciterDetailScreen extends ConsumerWidget {
                 )
               else
                 SliverList.builder(
-                  itemCount: list.length,
-                  itemBuilder: (context, i) => _SurahRow(
-                    index: i + 1,
-                    recitation: list[i],
-                    onTap: () => _playAll(context, ref, list, i),
-                  ),
+                  itemCount: list.length + (withAd ? 1 : 0),
+                  itemBuilder: (context, i) {
+                    if (withAd && i == 8) {
+                      return const Padding(
+                        padding: EdgeInsets.only(top: 12),
+                        child: InlineBannerAd(spacingAfter: 12),
+                      );
+                    }
+                    final index = withAd && i > 8 ? i - 1 : i;
+                    return _SurahRow(
+                      index: index + 1,
+                      recitation: list[index],
+                      onTap: () => _playAll(context, list, index),
+                    );
+                  },
                 ),
               const SliverToBoxAdapter(child: SizedBox(height: 16)),
             ],
@@ -108,12 +142,14 @@ class _Header extends StatelessWidget {
   const _Header({
     required this.reciter,
     required this.count,
+    required this.lectures,
     this.onPlayAll,
     this.onShuffle,
   });
 
   final ReciterModel reciter;
   final int count;
+  final List<LectureModel> lectures;
   final VoidCallback? onPlayAll;
   final VoidCallback? onShuffle;
 
@@ -177,6 +213,13 @@ class _Header extends StatelessWidget {
               ),
             ],
           ),
+          if (lectures.isNotEmpty) ...[
+            const SizedBox(height: 8),
+            SeriesDownloadButton(
+              seriesName: reciter.name,
+              lectures: lectures,
+            ),
+          ],
         ],
       ),
     );
@@ -242,8 +285,7 @@ class _SurahRow extends ConsumerWidget {
                   Text(
                     Formatters.clock(
                         Duration(seconds: recitation.durationSeconds)),
-                    style: TextStyle(
-                        color: AppColors.mutedText, fontSize: 12),
+                    style: TextStyle(color: AppColors.mutedText, fontSize: 12),
                   ),
                 ],
               ),

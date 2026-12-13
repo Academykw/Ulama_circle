@@ -10,10 +10,13 @@ import '../../core/utils/play_lecture.dart';
 import '../../core/utils/share_helper.dart';
 import '../../models/lecture_model.dart';
 import '../../models/sheikh_model.dart';
+import '../../providers/ads_providers.dart';
 import '../../providers/content_providers.dart';
 import '../../providers/firebase_service_provider.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 import '../../widgets/lecture_play_button.dart';
 import '../../widgets/mini_player.dart';
+import '../../widgets/series_download_button.dart';
 
 /// Sheikh detail: header + Lectures / Albums tabs, with search on Lectures and
 /// grouped series on Albums. Pagination is managed locally in State.
@@ -33,6 +36,8 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
   final _searchCtrl = TextEditingController();
   final _lectures = <LectureModel>[];
 
+  static const _adAfterRow = 6;
+
   String _query = '';
   DocumentSnapshot<Map<String, dynamic>>? _cursor;
   bool _hasMore = true;
@@ -49,8 +54,15 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
       if (_tab.index == 1) _loadAll();
     });
     _scroll.addListener(_onScroll);
-    _searchCtrl.addListener(() => setState(() => _query = _searchCtrl.text.trim()));
+    _searchCtrl
+        .addListener(() => setState(() => _query = _searchCtrl.text.trim()));
     _loadMore();
+    // Opening a scholar is a natural pause between screens, so it is the one
+    // interstitial trigger. Frequency caps and the "not while a lecture is
+    // playing" rule live in AdsService.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) maybeShowInterstitial(ref);
+    });
   }
 
   @override
@@ -105,6 +117,7 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
     // one), so this never spins even if another loader is running.
     while (_hasMore && mounted) {
       await _loadMore();
+      if (_error != null) break;
     }
   }
 
@@ -168,7 +181,8 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
   // --- Lectures tab: search + numbered list ---
   Widget _lecturesTab() {
     if (_lectures.isEmpty && _loading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.gold));
+      return const Center(
+          child: CircularProgressIndicator(color: AppColors.gold));
     }
     if (_lectures.isEmpty && _error != null) {
       return _Message(
@@ -210,8 +224,7 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
               suffixIcon: _query.isEmpty
                   ? null
                   : IconButton(
-                      icon: PxIcon(Px.x,
-                          color: AppColors.mutedText, size: 16),
+                      icon: PxIcon(Px.x, color: AppColors.mutedText, size: 16),
                       onPressed: _searchCtrl.clear,
                     ),
               filled: true,
@@ -247,8 +260,20 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
               : ListView.builder(
                   controller: _scroll,
                   padding: const EdgeInsets.only(bottom: 16),
-                  itemCount: list.length + (_hasMore && _query.isEmpty ? 1 : 0),
-                  itemBuilder: (context, i) {
+                  itemCount: list.length +
+                      (_hasMore && _query.isEmpty ? 1 : 0) +
+                      (list.length > _adAfterRow ? 1 : 0),
+                  itemBuilder: (context, index) {
+                    // One banner a few rows down, never at the top where it
+                    // would push the lectures themselves off the first screen.
+                    final withAd = list.length > _adAfterRow;
+                    if (withAd && index == _adAfterRow) {
+                      return const Padding(
+                        padding: EdgeInsets.only(top: 8),
+                        child: InlineBannerAd(spacingAfter: 8),
+                      );
+                    }
+                    final i = withAd && index > _adAfterRow ? index - 1 : index;
                     if (i >= list.length) {
                       return const Padding(
                         padding: EdgeInsets.all(16),
@@ -272,8 +297,16 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
 
   // --- Albums tab: grouped series ---
   Widget _albumsTab() {
+    if (_error != null && !_loading) {
+      return _Message(
+        icon: Icons.cloud_off,
+        text: 'Could not load the complete series. Please try again.',
+        onRetry: _loadAll,
+      );
+    }
     if (_lectures.isEmpty && _loading) {
-      return const Center(child: CircularProgressIndicator(color: AppColors.gold));
+      return const Center(
+          child: CircularProgressIndicator(color: AppColors.gold));
     }
     final albums = <String, List<LectureModel>>{};
     for (final l in _lectures) {
@@ -305,8 +338,11 @@ class _SheikhDetailScreenState extends ConsumerState<SheikhDetailScreen>
     return ListView.builder(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
       itemCount: entries.length,
-      itemBuilder: (context, i) =>
-          _AlbumCard(name: entries[i].key, lectures: entries[i].value),
+      itemBuilder: (context, i) => _AlbumCard(
+        name: entries[i].key,
+        lectures: entries[i].value,
+        complete: !_hasMore,
+      ),
     );
   }
 }
@@ -318,7 +354,8 @@ class _SheikhHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final count = ref.watch(sheikhLectureCountProvider(sheikh.id)).asData?.value;
+    final count =
+        ref.watch(sheikhLectureCountProvider(sheikh.id)).asData?.value;
     return Padding(
       padding: const EdgeInsets.fromLTRB(20, 8, 20, 12),
       child: Row(
@@ -475,8 +512,8 @@ class _LectureRow extends StatelessWidget {
                   Text(meta,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: AppColors.mutedText, fontSize: 12)),
+                      style:
+                          TextStyle(color: AppColors.mutedText, fontSize: 12)),
                 ],
               ),
             ),
@@ -492,9 +529,17 @@ class _LectureRow extends StatelessWidget {
 /// Expandable album (series) card. Tapping the header expands its lectures;
 /// "Play all" queues the whole series.
 class _AlbumCard extends ConsumerWidget {
-  const _AlbumCard({required this.name, required this.lectures});
+  const _AlbumCard({
+    required this.name,
+    required this.lectures,
+    required this.complete,
+  });
   final String name;
   final List<LectureModel> lectures;
+
+  /// Whether every page of this scholar's lectures has loaded, so the album
+  /// is known to be whole.
+  final bool complete;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -506,8 +551,8 @@ class _AlbumCard extends ConsumerWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: Theme(
-        data: Theme.of(context)
-            .copyWith(dividerColor: Colors.transparent, splashColor: Colors.transparent),
+        data: Theme.of(context).copyWith(
+            dividerColor: Colors.transparent, splashColor: Colors.transparent),
         child: ExpansionTile(
           iconColor: AppColors.gold,
           collapsedIconColor: AppColors.mutedText,
@@ -537,17 +582,27 @@ class _AlbumCard extends ConsumerWidget {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(14, 0, 14, 6),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: TextButton.icon(
-                  onPressed: () =>
-                      openLecture(context, ref, lectures.first, queue: lectures, index: 0),
-                  icon: const PxIcon(Px.playCircleFill,
-                      color: AppColors.gold, size: 20),
-                  label: const Text('Play all',
-                      style: TextStyle(
-                          color: AppColors.gold, fontWeight: FontWeight.w600)),
-                ),
+              child: Wrap(
+                spacing: 4,
+                runSpacing: 4,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  TextButton.icon(
+                    onPressed: () => openLecture(context, ref, lectures.first,
+                        queue: lectures, index: 0),
+                    icon: const PxIcon(Px.playCircleFill,
+                        color: AppColors.gold, size: 20),
+                    label: const Text('Play all',
+                        style: TextStyle(
+                            color: AppColors.gold,
+                            fontWeight: FontWeight.w600)),
+                  ),
+                  SeriesDownloadButton(
+                    seriesName: name,
+                    lectures: lectures,
+                    enabled: complete,
+                  ),
+                ],
               ),
             ),
             for (var i = 0; i < lectures.length; i++)

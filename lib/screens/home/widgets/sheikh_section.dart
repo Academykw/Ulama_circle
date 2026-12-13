@@ -14,7 +14,8 @@ import '../home_screen.dart' show SectionHeader;
 /// lectures, with "See all" into the full paginated sheikh screen. Renders
 /// nothing when the sheikh has no lectures (keeps Home tidy).
 class SheikhSection extends ConsumerWidget {
-  const SheikhSection({super.key, required this.sheikh, this.accent = AppColors.gold});
+  const SheikhSection(
+      {super.key, required this.sheikh, this.accent = AppColors.gold});
 
   final SheikhModel sheikh;
   final Color accent;
@@ -33,7 +34,8 @@ class SheikhSection extends ConsumerWidget {
         child: const SizedBox(
           height: _rowHeight,
           child: Center(
-            child: CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
+            child: CircularProgressIndicator(
+                color: AppColors.gold, strokeWidth: 2),
           ),
         ),
         onSeeAll: () => _openDetail(context),
@@ -58,8 +60,8 @@ class SheikhSection extends ConsumerWidget {
               itemBuilder: (context, i) => LectureCard(
                 lecture: lectures[i],
                 accent: accent,
-                onTap: () =>
-                    openLecture(context, ref, lectures[i], queue: lectures, index: i),
+                onTap: () => openLecture(context, ref, lectures[i],
+                    queue: lectures, index: i),
               ),
             ),
           ),

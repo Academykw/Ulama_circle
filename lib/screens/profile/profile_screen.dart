@@ -8,12 +8,21 @@ import '../../core/theme/app_theme.dart';
 import '../../core/utils/formatters.dart';
 import '../../core/utils/share_helper.dart';
 import '../../l10n/app_localizations.dart';
+import '../../providers/ads_providers.dart';
 import '../../providers/filter_providers.dart';
 import '../../providers/locale_provider.dart';
 import '../../providers/auth_provider.dart';
+import '../../providers/sadaqah_provider.dart';
 import '../../providers/theme_provider.dart';
+import '../../providers/support_providers.dart';
 import '../../widgets/emoji_picker_sheet.dart';
+import '../../widgets/premium_badge.dart';
 import '../notifications/notification_settings_screen.dart';
+import '../premium/premium_screen.dart';
+import '../sadaqah/sadaqah_screen.dart';
+import 'premium_membership_card.dart';
+import 'account_details_screen.dart';
+import '../support/support_screens.dart';
 
 /// Profile / settings tab. Header adapts to guest vs registered; below it,
 /// preference and support rows. Several rows are placeholders wired to real
@@ -55,16 +64,32 @@ class ProfileScreen extends ConsumerWidget {
         padding: const EdgeInsets.all(20),
         children: [
           _AccountCard(name: name, isGuest: isGuest, emoji: emoji),
+          if (!isGuest) ...[
+            const SizedBox(height: 12),
+            _SettingsTile(
+              icon: Px.userCircleFill,
+              title: 'Account details',
+              subtitle: 'Your name, email and profile',
+              onTap: () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => const AccountDetailsScreen(),
+              )),
+            ),
+          ],
+          const SizedBox(height: 14),
+          const PremiumMembershipCard(),
           const SizedBox(height: 24),
           _SectionLabel(l.sectionPreferences),
           _SettingsGroup(children: [
             _SettingsTile(
-              icon: switch (ref.watch(themeChoiceProvider)) {
-                ThemeChoice.obsidian => Px.moonStars,
+              icon: switch (ref.watch(effectiveThemeChoiceProvider)) {
                 ThemeChoice.emerald => Px.sun,
+                ThemeChoice.obsidian ||
+                ThemeChoice.sapphire ||
+                ThemeChoice.umber =>
+                  Px.moonStars,
               },
               title: l.appearance,
-              subtitle: _themeLabel(l, ref.watch(themeChoiceProvider)),
+              subtitle: _themeLabel(l, ref.watch(effectiveThemeChoiceProvider)),
               onTap: () => _pickTheme(context, ref),
             ),
             _SettingsTile(
@@ -93,6 +118,15 @@ class ProfileScreen extends ConsumerWidget {
           const SizedBox(height: 24),
           _SectionLabel(l.sectionSupport),
           _SettingsGroup(children: [
+            if (ref.watch(sadaqahSettingsProvider).enabled)
+              _SettingsTile(
+                icon: Px.heart,
+                title: 'Sadaqah Jariyah',
+                subtitle: 'Voluntary support to keep Islamic audio free',
+                onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const SadaqahScreen()),
+                ),
+              ),
             _SettingsTile(
               icon: Px.usersThree,
               title: 'Share Ulama Circle',
@@ -110,20 +144,41 @@ class ProfileScreen extends ConsumerWidget {
             _SettingsTile(
               icon: Px.question,
               title: l.helpSupport,
-              subtitle: l.helpSupportSub,
-              onTap: () => _soon(context, 'Coming soon'),
+              subtitle: (ref
+                              .watch(mySupportThreadProvider)
+                              .asData
+                              ?.value
+                              ?.userUnread ??
+                          0) >
+                      0
+                  ? 'New reply from the developer'
+                  : l.helpSupportSub,
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const HelpSupportScreen())),
             ),
             _SettingsTile(
               icon: Px.chatCircleText,
               title: l.sendFeedback,
               subtitle: l.sendFeedbackSub,
-              onTap: () => _soon(context, 'Coming soon'),
+              onTap: () => Navigator.of(context).push(
+                  MaterialPageRoute(builder: (_) => const FeedbackScreen())),
             ),
+            // Shown only where the law requires a way to revisit ad consent
+            // (e.g. EEA/UK users); hidden for everyone else.
+            if (ref.watch(privacyOptionsRequiredProvider).asData?.value ??
+                false)
+              _SettingsTile(
+                icon: Px.info,
+                title: 'Privacy choices',
+                subtitle: 'Review how ads use your data',
+                onTap: () => ref.read(adsServiceProvider).showPrivacyOptions(),
+              ),
             _SettingsTile(
               icon: Px.info,
               title: l.about,
-              subtitle: 'Version 0.1.0',
-              onTap: () => _soon(context, 'Ulama Circle · v0.1.0'),
+              subtitle: 'Ulama Circle and its developer',
+              onTap: () => Navigator.of(context)
+                  .push(MaterialPageRoute(builder: (_) => const AboutScreen())),
             ),
           ]),
           // Registered users can permanently delete their account + data.
@@ -137,7 +192,8 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  static String _languageLabel(Locale? locale) => switch (locale?.languageCode) {
+  static String _languageLabel(Locale? locale) =>
+      switch (locale?.languageCode) {
         'ha' => 'Hausa',
         'en' => 'English',
         _ => 'System default',
@@ -171,26 +227,23 @@ class ProfileScreen extends ConsumerWidget {
           final isSel = isAll ? all : selected.contains(lang);
           return ListTile(
             title: Text(
-              isAll ? 'All languages' : Formatters.titleCase(lang!),
+              isAll ? 'All languages' : Formatters.titleCase(lang),
               style: TextStyle(
                   color: AppColors.cream, fontWeight: FontWeight.w600),
             ),
-            trailing: isSel
-                ? const Icon(Icons.check, color: AppColors.gold)
-                : null,
+            trailing:
+                isSel ? const Icon(Icons.check, color: AppColors.gold) : null,
             onTap: () {
               if (isAll) {
                 notifier.save(<String>{});
                 return;
               }
               // Expand "All" to the concrete set before toggling one off.
-              final next = (all
-                  ? {...AppConstants.supportedLanguages}
-                  : {...selected});
-              if (!next.add(lang!)) next.remove(lang);
-              notifier.save(next.isEmpty
-                  ? {...AppConstants.supportedLanguages}
-                  : next);
+              final next =
+                  (all ? {...AppConstants.supportedLanguages} : {...selected});
+              if (!next.add(lang)) next.remove(lang);
+              notifier.save(
+                  next.isEmpty ? {...AppConstants.supportedLanguages} : next);
             },
           );
         }
@@ -234,8 +287,7 @@ class ProfileScreen extends ConsumerWidget {
             title: Text(label,
                 style: TextStyle(
                     color: AppColors.cream,
-                    fontWeight:
-                        selected ? FontWeight.w700 : FontWeight.w500)),
+                    fontWeight: selected ? FontWeight.w700 : FontWeight.w500)),
             trailing: selected
                 ? const PxIcon(Px.checkCircleFill, color: AppColors.gold)
                 : null,
@@ -283,18 +335,15 @@ class ProfileScreen extends ConsumerWidget {
     );
   }
 
-  void _soon(BuildContext context, String message) {
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
-  }
-
   static String _themeLabel(L10n l, ThemeChoice c) => switch (c) {
         ThemeChoice.obsidian => l.themeObsidian,
         ThemeChoice.emerald => l.themeEmerald,
+        ThemeChoice.sapphire => 'Midnight Sapphire',
+        ThemeChoice.umber => 'Warm Umber',
       };
 
   void _pickTheme(BuildContext context, WidgetRef ref) {
+    final parentContext = context;
     showModalBottomSheet(
       context: context,
       backgroundColor: AppColors.surfaceDark,
@@ -302,13 +351,31 @@ class ProfileScreen extends ConsumerWidget {
         borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
       ),
       builder: (_) => Consumer(
-        builder: (context, ref, __) {
-          final current = ref.watch(themeChoiceProvider);
-          Widget option(ThemeChoice choice, String label, PxData icon) {
+        builder: (sheetContext, ref, __) {
+          final current = ref.watch(effectiveThemeChoiceProvider);
+          final hasPremium = ref.watch(hasPremiumProvider);
+          Widget option(
+            ThemeChoice choice,
+            String label,
+            Color swatch,
+          ) {
             final selected = choice == current;
+            final locked = choice.isPremium && !hasPremium;
             return ListTile(
-              leading: PxIcon(icon,
-                  color: selected ? AppColors.gold : AppColors.mutedText),
+              leading: Container(
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: swatch,
+                  border: Border.all(
+                    color: selected
+                        ? AppColors.gold
+                        : AppColors.cream.withValues(alpha: 0.25),
+                    width: selected ? 2 : 1,
+                  ),
+                ),
+              ),
               title: Text(label,
                   style: TextStyle(
                       color: AppColors.cream,
@@ -316,10 +383,18 @@ class ProfileScreen extends ConsumerWidget {
                           selected ? FontWeight.w700 : FontWeight.w500)),
               trailing: selected
                   ? const PxIcon(Px.checkCircleFill, color: AppColors.gold)
-                  : null,
+                  : locked
+                      ? const PremiumBadge()
+                      : null,
               onTap: () {
+                Navigator.pop(sheetContext);
+                if (locked) {
+                  Navigator.of(parentContext).push(
+                    MaterialPageRoute(builder: (_) => const PremiumScreen()),
+                  );
+                  return;
+                }
                 ref.read(themeChoiceProvider.notifier).set(choice);
-                Navigator.pop(context);
               },
             );
           }
@@ -341,17 +416,33 @@ class ProfileScreen extends ConsumerWidget {
                   padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
                   child: Align(
                     alignment: Alignment.centerLeft,
-                    child: Text(L10n.of(context).appearance,
+                    child: Text(L10n.of(sheetContext).appearance,
                         style: TextStyle(
                             color: AppColors.cream,
                             fontSize: 16,
                             fontWeight: FontWeight.w700)),
                   ),
                 ),
-                option(ThemeChoice.emerald, L10n.of(context).themeEmerald,
-                    Px.sun),
-                option(ThemeChoice.obsidian, L10n.of(context).themeObsidian,
-                    Px.moonStars),
+                option(
+                  ThemeChoice.emerald,
+                  L10n.of(sheetContext).themeEmerald,
+                  const Color(0xFF143A30),
+                ),
+                option(
+                  ThemeChoice.obsidian,
+                  L10n.of(sheetContext).themeObsidian,
+                  const Color(0xFF1E1E20),
+                ),
+                option(
+                  ThemeChoice.sapphire,
+                  'Midnight Sapphire',
+                  const Color(0xFF13263E),
+                ),
+                option(
+                  ThemeChoice.umber,
+                  'Warm Umber',
+                  const Color(0xFF2A2019),
+                ),
                 const SizedBox(height: 12),
               ],
             ),
@@ -378,8 +469,7 @@ class _DeleteAccountButton extends ConsumerWidget {
         foregroundColor: _danger,
         side: const BorderSide(color: Color(0x55E5534B)),
         padding: const EdgeInsets.symmetric(vertical: 14),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     );
   }
@@ -529,12 +619,15 @@ class _AccountCard extends ConsumerWidget {
                             color: AppColors.cream,
                             fontSize: 18,
                             fontWeight: FontWeight.w700)),
-                    const SizedBox(height: 2),
-                    Text(
-                      isGuest ? 'Sign in to sync your data' : 'Signed in',
-                      style: TextStyle(
-                          color: AppColors.mutedText, fontSize: 13),
-                    ),
+                    const SizedBox(height: 4),
+                    if (!isGuest && ref.watch(hasPremiumProvider))
+                      const PremiumBadge()
+                    else
+                      Text(
+                        isGuest ? 'Sign in to sync your data' : 'Signed in',
+                        style:
+                            TextStyle(color: AppColors.mutedText, fontSize: 13),
+                      ),
                   ],
                 ),
               ),
@@ -545,11 +638,10 @@ class _AccountCard extends ConsumerWidget {
             width: double.infinity,
             child: FilledButton.icon(
               style: FilledButton.styleFrom(
-                backgroundColor: isGuest ? AppColors.gold : AppColors.surfaceDark,
+                backgroundColor:
+                    isGuest ? AppColors.gold : AppColors.surfaceDark,
                 foregroundColor: isGuest ? AppColors.charcoal : AppColors.cream,
-                side: isGuest
-                    ? null
-                    : BorderSide(color: AppColors.mutedText),
+                side: isGuest ? null : BorderSide(color: AppColors.mutedText),
                 padding: const EdgeInsets.symmetric(vertical: 14),
                 shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12)),
@@ -632,12 +724,12 @@ class _SettingsTile extends StatelessWidget {
         child: PxIcon(icon, color: AppColors.gold, size: 21),
       ),
       title: Text(title,
-          style: TextStyle(
-              color: AppColors.cream, fontWeight: FontWeight.w600)),
+          style:
+              TextStyle(color: AppColors.cream, fontWeight: FontWeight.w600)),
       subtitle: Text(subtitle,
-          style: TextStyle(color: AppColors.faintText, fontSize: 12)),
+          style: const TextStyle(color: AppColors.faintText, fontSize: 12)),
       trailing:
-          PxIcon(Px.caretRight, color: AppColors.faintText, size: 16),
+          const PxIcon(Px.caretRight, color: AppColors.faintText, size: 16),
     );
   }
 }

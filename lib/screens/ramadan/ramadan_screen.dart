@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import '../../models/reciter_model.dart';
 import '../../providers/content_providers.dart';
 import '../../providers/reciter_providers.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 import '../../widgets/lecture_card.dart';
 import '../../widgets/mini_player.dart';
 import '../category/categories_screen.dart';
@@ -77,8 +78,7 @@ class RamadanScreen extends ConsumerWidget {
                     reciter: list[i],
                     onTap: () => Navigator.of(context).push(
                       MaterialPageRoute(
-                        builder: (_) =>
-                            ReciterDetailScreen(reciter: list[i]),
+                        builder: (_) => ReciterDetailScreen(reciter: list[i]),
                       ),
                     ),
                   ),
@@ -87,6 +87,7 @@ class RamadanScreen extends ConsumerWidget {
             },
           ),
           const SizedBox(height: 24),
+          const InlineBannerAd(),
 
           // Tafsir & reminders — lectures.
           SectionHeader(

@@ -7,6 +7,7 @@ import '../../core/utils/formatters.dart';
 import '../../models/sheikh_model.dart';
 import '../../providers/content_providers.dart';
 import '../../providers/filter_providers.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 import '../../widgets/empty_state.dart';
 import '../../widgets/language_chips.dart';
 import '../sheikh_detail/sheikh_detail_screen.dart';
@@ -98,31 +99,63 @@ class _ScholarsScreenState extends ConsumerState<ScholarsScreen> {
                         icon: Icons.person_search,
                         title: 'No scholars found',
                         subtitle: 'Try a different search or language')
-                    : GridView.builder(
-                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-                        gridDelegate:
-                            const SliverGridDelegateWithFixedCrossAxisCount(
-                          crossAxisCount: 2,
-                          crossAxisSpacing: 16,
-                          mainAxisSpacing: 20,
-                          mainAxisExtent: 210,
-                        ),
-                        itemCount: list.length,
-                        itemBuilder: (context, i) => _ScholarCard(
-                          sheikh: list[i],
-                          onTap: () => Navigator.of(context).push(
-                            MaterialPageRoute(
-                              builder: (_) =>
-                                  SheikhDetailScreen(sheikh: list[i]),
-                            ),
-                          ),
-                        ),
-                      ),
+                    : _buildGrid(context, list),
               ),
             ],
           );
         },
       ),
+    );
+  }
+
+  static const _gridDelegate = SliverGridDelegateWithFixedCrossAxisCount(
+    crossAxisCount: 2,
+    crossAxisSpacing: 16,
+    mainAxisSpacing: 20,
+    mainAxisExtent: 210,
+  );
+
+  Widget _scholarItem(BuildContext context, SheikhModel sheikh) => _ScholarCard(
+        sheikh: sheikh,
+        onTap: () => Navigator.of(context).push(
+          MaterialPageRoute(
+            builder: (_) => SheikhDetailScreen(sheikh: sheikh),
+          ),
+        ),
+      );
+
+  Widget _buildGrid(BuildContext context, List<SheikhModel> list) {
+    final withAd = _query.trim().isEmpty && list.length >= 8;
+    if (!withAd) {
+      return GridView.builder(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        gridDelegate: _gridDelegate,
+        itemCount: list.length,
+        itemBuilder: (context, i) => _scholarItem(context, list[i]),
+      );
+    }
+    const splitAt = 6;
+    return CustomScrollView(
+      slivers: [
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+          sliver: SliverGrid.builder(
+            gridDelegate: _gridDelegate,
+            itemCount: splitAt,
+            itemBuilder: (context, i) => _scholarItem(context, list[i]),
+          ),
+        ),
+        const SliverToBoxAdapter(child: InlineBannerAd(spacingAfter: 20)),
+        SliverPadding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          sliver: SliverGrid.builder(
+            gridDelegate: _gridDelegate,
+            itemCount: list.length - splitAt,
+            itemBuilder: (context, i) =>
+                _scholarItem(context, list[splitAt + i]),
+          ),
+        ),
+      ],
     );
   }
 }
@@ -140,7 +173,7 @@ class _SearchField extends StatelessWidget {
         style: TextStyle(color: AppColors.cream),
         decoration: InputDecoration(
           hintText: 'Search scholars',
-          hintStyle: TextStyle(color: AppColors.faintText),
+          hintStyle: const TextStyle(color: AppColors.faintText),
           prefixIcon: Padding(
             padding: const EdgeInsets.only(left: 14, right: 10),
             child: PxIcon(Px.magnifyingGlass,
@@ -200,8 +233,7 @@ class _CountSortRow extends StatelessWidget {
               ),
               child: Row(
                 children: [
-                  const Icon(Icons.swap_vert,
-                      color: AppColors.gold, size: 18),
+                  const Icon(Icons.swap_vert, color: AppColors.gold, size: 18),
                   const SizedBox(width: 6),
                   Text(
                     switch (sort) {
@@ -231,8 +263,10 @@ class _ScholarCard extends StatelessWidget {
 
   String get _initials {
     final parts = sheikh.name
-        .replaceAll(RegExp(r'(Dr\.?|Prof\.?|Sheikh|Shaykh|Ustadh|Mallam)',
-            caseSensitive: false), '')
+        .replaceAll(
+            RegExp(r'(Dr\.?|Prof\.?|Sheikh|Shaykh|Ustadh|Mallam)',
+                caseSensitive: false),
+            '')
         .trim()
         .split(RegExp(r'\s+'))
         .where((p) => p.isNotEmpty)

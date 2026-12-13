@@ -17,17 +17,24 @@ final splashShownProvider =
     NotifierProvider<SplashShownNotifier, bool>(SplashShownNotifier.new);
 
 class SplashShownNotifier extends Notifier<bool> {
+  SplashShownNotifier([this._initial = false]);
+  final bool _initial;
+
   @override
-  bool build() => false;
+  bool build() => _initial;
   void markShown() => state = true;
 }
 
 /// The app's entry router. Sequences the full launch flow:
 ///
-///   splash (min. hold) -> onboarding (first launch only) -> auth check -> home
+///   splash (brief hold) -> onboarding (first launch only) -> auth check -> home
 ///
-/// A short minimum splash hold guarantees the branded splash is actually seen
-/// even when auth resolves instantly from cache.
+/// The hold only exists so the branded splash isn't a single-frame flicker when
+/// auth resolves instantly from cache. Keep it SHORT: by the time this runs the
+/// user has already sat through the native launch window (process start +
+/// Firebase/Hive/audio init), so every millisecond here is added on top of a
+/// wait they've already had. It used to be 2400ms, which read as the app being
+/// slow to open.
 class RootRouter extends ConsumerStatefulWidget {
   const RootRouter({super.key});
 
@@ -36,6 +43,10 @@ class RootRouter extends ConsumerStatefulWidget {
 }
 
 class _RootRouterState extends ConsumerState<RootRouter> {
+  /// Long enough that the emblem registers as intentional branding rather than
+  /// a flicker, short enough not to feel like a wait.
+  static const _splashHold = Duration(milliseconds: 600);
+
   Timer? _timer;
 
   @override
@@ -45,8 +56,9 @@ class _RootRouterState extends ConsumerState<RootRouter> {
     // this state but the provider flag is already set, so we skip it.
     if (!ref.read(splashShownProvider)) {
       _timer = Timer(
-        const Duration(milliseconds: 2400),
-        () => mounted ? ref.read(splashShownProvider.notifier).markShown() : null,
+        _splashHold,
+        () =>
+            mounted ? ref.read(splashShownProvider.notifier).markShown() : null,
       );
     }
   }

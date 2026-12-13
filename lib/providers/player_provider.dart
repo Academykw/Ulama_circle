@@ -55,6 +55,8 @@ class PlayerQueueNotifier extends Notifier<PlayerQueueState> {
   @override
   PlayerQueueState build() => const PlayerQueueState();
 
+  void clear() => state = const PlayerQueueState();
+
   void setQueue(List<LectureModel> lectures, int startIndex) {
     state = PlayerQueueState.forQueue(
       lectures,
@@ -116,6 +118,7 @@ class PlaybackController {
     // Notification / lock-screen skip buttons drive the queue.
     handler.onSkipToNext = next;
     handler.onSkipToPrevious = previous;
+    handler.onPauseRequested = _onPauseRequested;
     // Auto-advance on track completion (repeat-one is handled by LoopMode and
     // never emits completed). The controller is an app-lifetime singleton, so
     // these subscriptions intentionally live for the whole session.
@@ -130,7 +133,7 @@ class PlaybackController {
     handler.errorStream.listen((_) => hasErrorNotifier.value = true);
     _ref.listen<AsyncValue<bool>>(connectivityProvider, (prev, next) {
       final online = next.value ?? false;
-      if (online && hasErrorNotifier.value) {
+      if (online && hasErrorNotifier.value && !_resumeBlockedByUser) {
         // Fire-and-forget from a Riverpod listener callback — guard so a
         // reconnect-triggered reload failure can't escape uncaught.
         retry().catchError((_) {});
@@ -151,7 +154,9 @@ class PlaybackController {
   void _startAutoRetryPoll() {
     _autoRetryTimer?.cancel();
     _autoRetryTimer = Timer.periodic(const Duration(seconds: 15), (_) async {
-      if (!hasErrorNotifier.value || _autoRetrying) return;
+      if (!hasErrorNotifier.value || _resumeBlockedByUser || _autoRetrying) {
+        return;
+      }
       _autoRetrying = true;
       try {
         await retry();
@@ -173,8 +178,10 @@ class PlaybackController {
   Duration _lastWatchPos = Duration.zero;
   int _stalledTicks = 0;
   bool _stallNotified = false; // one toast per stall episode
-  final StreamController<String> _notices = StreamController<String>.broadcast();
+  final StreamController<String> _notices =
+      StreamController<String>.broadcast();
   Stream<String> get notices => _notices.stream;
+
   /// Reactive flag: true while playback is in a failed state (stream dropped),
   /// cleared on a successful (re)load.
   final ValueNotifier<bool> hasErrorNotifier = ValueNotifier<bool>(false);
@@ -187,12 +194,23 @@ class PlaybackController {
   // instead, so it always eventually recovers on its own.
   Timer? _autoRetryTimer;
   bool _autoRetrying = false;
+  bool _resumeBlockedByUser = false;
+  int _exitGeneration = 0;
   // Whether the current queue is Quran recitations (vs lectures) — decides which
   // engagement counter to bump when a track starts.
   bool _isRecitationQueue = false;
 
   AudioPlayerHandler get _handler => _ref.read(audioHandlerProvider);
   PlayerQueueNotifier get _queue => _ref.read(playerQueueProvider.notifier);
+
+  /// A pause from any surface is final until the user presses play again.
+  /// Without this, a pending reconnect timer could restart audio after the
+  /// notification or headset had successfully paused it.
+  void _onPauseRequested() {
+    _resumeBlockedByUser = true;
+    _autoRetryTimer?.cancel();
+    _stalledTicks = 0;
+  }
 
   /// Loads [lectures] as the queue and starts at [startIndex]. This is the
   /// "tap a list → the whole list becomes the queue" behavior. Set
@@ -236,17 +254,48 @@ class PlaybackController {
     const order = [RepeatMode.off, RepeatMode.all, RepeatMode.one];
     final nextMode = order[(order.indexOf(current) + 1) % order.length];
     _queue.setRepeat(nextMode);
-    _handler.setLoopMode(
-        nextMode == RepeatMode.one ? LoopMode.one : LoopMode.off);
+    _handler
+        .setLoopMode(nextMode == RepeatMode.one ? LoopMode.one : LoopMode.off);
   }
 
   void toggleShuffle() => _queue.toggleShuffle();
 
   // If the last load errored (network drop), the play button re-attempts the
   // stream instead of a no-op resume.
-  Future<void> play() => hasError ? retry() : _handler.play();
+  Future<void> play() {
+    _resumeBlockedByUser = false;
+    return hasError ? retry() : _handler.play();
+  }
+
   Future<void> pause() => _handler.pause();
   Future<void> seek(Duration position) => _handler.seek(position);
+
+  Future<void> stopForExit() async {
+    // A source load already in flight must not start audio after exit.
+    _exitGeneration++;
+    _onPauseRequested();
+    _stallTimer?.cancel();
+    final positionSubscription = _posSub;
+    _posSub = null;
+    final handler = _handler;
+    final lecture = _ref.read(currentLectureProvider);
+    final position = handler.position.inSeconds;
+    final duration = handler.duration?.inSeconds;
+    final wasLoaded =
+        lecture != null && handler.mediaItem.value?.id == lecture.id;
+    _queue.clear();
+    await positionSubscription?.cancel();
+    await handler.stop();
+    hasErrorNotifier.value = false;
+    if (wasLoaded && position > 0) {
+      await _ref.read(localDbServiceProvider).updateHistoryProgress(
+            lecture.id,
+            positionSeconds: position,
+            durationSeconds: duration,
+          );
+      _ref.read(historyRevisionProvider.notifier).bump();
+    }
+  }
 
   /// Re-loads the current track from its last saved position — recovers from a
   /// network error, either from the play button or automatically on reconnect.
@@ -256,7 +305,9 @@ class PlaybackController {
   }
 
   Future<void> _onCompletion() async {
-    if (_ref.read(playerQueueProvider).hasNext) {
+    final queue = _ref.read(playerQueueProvider);
+    if (queue.current == null) return;
+    if (queue.hasNext) {
       await next();
     } else {
       await _handler.pause();
@@ -267,6 +318,8 @@ class PlaybackController {
   /// Loads and plays the queue's current lecture: local file if downloaded,
   /// else stream-and-cache. Records history and resumes from any saved point.
   Future<void> _playCurrent() async {
+    final exitGeneration = _exitGeneration;
+    _resumeBlockedByUser = false;
     final lecture = _ref.read(playerQueueProvider).current;
     if (lecture == null) return;
 
@@ -278,6 +331,7 @@ class PlaybackController {
     _stallTimer?.cancel();
 
     final localPath = await downloadService.playablePath(lecture.id);
+    if (exitGeneration != _exitGeneration) return;
     final AudioSource source;
     if (localPath != null) {
       // Downloaded → play the local file (works offline).
@@ -290,8 +344,9 @@ class PlaybackController {
     }
 
     final previous = localDb.historyFor(lecture.id);
-    final resumeAt =
-        (previous != null && previous.isResumable) ? previous.positionSeconds : 0;
+    final resumeAt = (previous != null && previous.isResumable)
+        ? previous.positionSeconds
+        : 0;
 
     await localDb.upsertHistory(HistoryEntry(
       id: lecture.id,
@@ -306,6 +361,7 @@ class PlaybackController {
       durationSeconds: previous?.durationSeconds ?? lecture.durationSeconds,
       lastPlayedEpoch: DateTime.now().millisecondsSinceEpoch,
     ));
+    if (exitGeneration != _exitGeneration) return;
     _ref.read(historyRevisionProvider.notifier).bump();
     // Count plays so we can ask for a store review after a few listens.
     localDb.incrementPlayCount();
@@ -318,10 +374,14 @@ class PlaybackController {
       await _handler
           .setSource(source: source, item: _mediaItem(lecture))
           .timeout(const Duration(seconds: 20));
+      if (exitGeneration != _exitGeneration) return;
       if (resumeAt > 0) await _handler.seek(Duration(seconds: resumeAt));
+      if (exitGeneration != _exitGeneration) return;
       await _handler.play();
+      if (exitGeneration != _exitGeneration) return;
       hasErrorNotifier.value = false; // loaded OK — clear any prior error
     } catch (_) {
+      if (exitGeneration != _exitGeneration) return;
       // Synchronous load failure (e.g. no network when starting). Keep the
       // lecture loaded so the user can retry; auto-resumes on reconnect.
       hasErrorNotifier.value = true;
@@ -408,8 +468,7 @@ class PlaybackController {
   /// connectivity listener retries on reconnect.
   Future<void> _nudge() async {
     try {
-      await _handler.pause();
-      await _handler.play();
+      await _handler.recoverFromStall();
     } catch (_) {/* best-effort */}
   }
 
