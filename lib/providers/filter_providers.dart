@@ -2,7 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/constants/app_constants.dart';
 import 'local_db_provider.dart';
-import 'locale_provider.dart';
+import 'notification_providers.dart';
 
 /// Maps an app UI language code to the matching CONTENT language, used to
 /// pre-tick the first-launch picker (e.g. Hausa UI → suggest Hausa). Null when
@@ -27,12 +27,14 @@ class PreferredLanguagesNotifier extends Notifier<Set<String>> {
   /// Persists the chosen languages. Picking all of them is normalised to the
   /// empty set ("all"), so downstream filtering has a single meaning for it.
   Future<void> save(Set<String> langs) async {
-    final normalized =
-        langs.length >= AppConstants.supportedLanguages.length ? <String>{} : langs;
+    final normalized = langs.length >= AppConstants.supportedLanguages.length
+        ? <String>{}
+        : langs;
     state = normalized;
     await ref
         .read(localDbServiceProvider)
         .setPreferredLanguages(normalized.toList());
+    await ref.read(notificationServiceProvider).syncLectureLanguages();
   }
 }
 

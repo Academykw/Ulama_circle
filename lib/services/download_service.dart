@@ -38,33 +38,46 @@ class DownloadService {
     LectureModel lecture, {
     void Function(int received, int total)? onProgress,
     CancelToken? cancelToken,
+    bool Function()? canSave,
   }) async {
     final dir = await _audioDir();
     final file = _fileFor(dir, lecture.id);
-    final tmp = File('${file.path}.tmp');
+    // A cancelled request can still be cleaning up when its retry starts.
+    final transferDir = await dir.createTemp('transfer_');
+    final tmp = File('${transferDir.path}/audio.tmp');
 
-    await _dio.download(
-      lecture.audioUrl,
-      tmp.path,
-      onReceiveProgress: onProgress,
-      cancelToken: cancelToken,
-    );
+    try {
+      await _dio.download(
+        lecture.audioUrl,
+        tmp.path,
+        onReceiveProgress: onProgress,
+        cancelToken: cancelToken,
+      );
 
-    if (file.existsSync()) file.deleteSync();
-    tmp.renameSync(file.path);
+      final cancellation = cancelToken?.cancelError;
+      if (cancellation != null) throw cancellation;
+      if (!(canSave?.call() ?? true)) {
+        throw StateError('Download access has expired.');
+      }
+      if (file.existsSync()) file.deleteSync();
+      tmp.renameSync(file.path);
 
-    final record = DownloadedLecture(
-      id: lecture.id,
-      title: lecture.title,
-      sheikhName: lecture.sheikhName,
-      localFilePath: file.path,
-      downloadedAtEpoch: DateTime.now().millisecondsSinceEpoch,
-      fileSizeBytes: file.lengthSync(),
-      sheikhId: lecture.sheikhId,
-      artworkUrl: lecture.artworkUrl,
-    );
-    await _localDb.saveDownload(record);
-    return record;
+      final record = DownloadedLecture(
+        id: lecture.id,
+        title: lecture.title,
+        sheikhName: lecture.sheikhName,
+        localFilePath: file.path,
+        downloadedAtEpoch: DateTime.now().millisecondsSinceEpoch,
+        fileSizeBytes: file.lengthSync(),
+        sheikhId: lecture.sheikhId,
+        artworkUrl: lecture.artworkUrl,
+      );
+      await _localDb.saveDownload(record);
+      return record;
+    } finally {
+      if (tmp.existsSync()) tmp.deleteSync();
+      if (transferDir.existsSync()) transferDir.deleteSync();
+    }
   }
 
   bool isDownloaded(String lectureId) => _localDb.isDownloaded(lectureId);

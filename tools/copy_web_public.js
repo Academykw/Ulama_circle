@@ -16,6 +16,7 @@
  * malformed file rather than a missing one. Firebase serves real static files
  * before applying rewrites, so shipping the file here is what fixes it.
  */
+const crypto = require("crypto");
 const fs = require("fs");
 const path = require("path");
 
@@ -37,10 +38,38 @@ function copyDir(from, to) {
   }
 }
 
+/**
+ * Stamps main.dart.js with a content hash in flutter_bootstrap.js so browsers
+ * with a previously cached /main.dart.js fetch the new bundle immediately.
+ */
+function bustMainBundleCache() {
+  const mainJs = path.join(dest, "main.dart.js");
+  const bootstrap = path.join(dest, "flutter_bootstrap.js");
+  if (!fs.existsSync(mainJs) || !fs.existsSync(bootstrap)) return;
+
+  const hash = crypto
+    .createHash("sha256")
+    .update(fs.readFileSync(mainJs))
+    .digest("hex")
+    .slice(0, 12);
+  const before = fs.readFileSync(bootstrap, "utf8");
+  const after = before.replace(
+    /"mainJsPath":"main\.dart\.js(?:\?v=[a-f0-9]+)?"/,
+    `"mainJsPath":"main.dart.js?v=${hash}"`
+  );
+  if (after === before) {
+    console.log("  mainJsPath unchanged in flutter_bootstrap.js");
+    return;
+  }
+  fs.writeFileSync(bootstrap, after, "utf8");
+  console.log(`  stamped flutter_bootstrap.js -> main.dart.js?v=${hash}`);
+}
+
 if (!fs.existsSync(src)) {
   console.error("web_public/ not found — nothing to copy.");
   process.exit(1);
 }
 console.log("Copying static pages from web_public/ into build/web/ ...");
 copyDir(src, dest);
+bustMainBundleCache();
 console.log("Static pages ready.");

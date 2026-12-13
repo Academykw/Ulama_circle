@@ -44,7 +44,8 @@ class ContinueListening extends ConsumerWidget {
           decoration: BoxDecoration(
             borderRadius: BorderRadius.circular(18),
             color: AppColors.goldMid.withValues(alpha: 0.08),
-            border: Border.all(color: AppColors.goldMid.withValues(alpha: 0.22)),
+            border:
+                Border.all(color: AppColors.goldMid.withValues(alpha: 0.22)),
           ),
           child: Row(
             children: [
@@ -77,8 +78,8 @@ class ContinueListening extends ConsumerWidget {
                           : entry.sheikhName,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                          color: AppColors.mutedText, fontSize: 12),
+                      style:
+                          TextStyle(color: AppColors.mutedText, fontSize: 12),
                     ),
                     const SizedBox(height: 8),
                     ClipRRect(
