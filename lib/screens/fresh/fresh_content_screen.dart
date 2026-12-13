@@ -11,6 +11,7 @@ import '../../widgets/language_chips.dart';
 import '../../widgets/lecture_list_tile.dart';
 import '../../widgets/mini_player.dart';
 import '../../widgets/network_loading.dart';
+import '../../widgets/ads/inline_banner_ad.dart';
 
 /// Full "Fresh Content" feed — the newest lectures across all scholars, opened
 /// from the Home "Fresh Content" See All. Infinite-scroll paginated via
@@ -39,8 +40,7 @@ class _FreshContentScreenState extends ConsumerState<FreshContentScreen> {
   }
 
   void _onScroll() {
-    if (_scroll.position.pixels >=
-        _scroll.position.maxScrollExtent - 400) {
+    if (_scroll.position.pixels >= _scroll.position.maxScrollExtent - 400) {
       ref.read(latestLecturesProvider.notifier).loadMore();
     }
   }
@@ -66,6 +66,7 @@ class _FreshContentScreenState extends ConsumerState<FreshContentScreen> {
           final list = all
               .where((lec) => languageMatches(langFilter, lec.language))
               .toList();
+          final withAd = list.length >= 12;
           return Column(
             children: [
               const SizedBox(height: 4),
@@ -81,8 +82,8 @@ class _FreshContentScreenState extends ConsumerState<FreshContentScreen> {
                 child: Padding(
                   padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
                   child: Text(l.freshContentSub,
-                      style: TextStyle(
-                          color: AppColors.mutedText, fontSize: 14)),
+                      style:
+                          TextStyle(color: AppColors.mutedText, fontSize: 14)),
                 ),
               ),
               Expanded(
@@ -96,28 +97,34 @@ class _FreshContentScreenState extends ConsumerState<FreshContentScreen> {
                         child: ListView.builder(
                           controller: _scroll,
                           padding: const EdgeInsets.only(top: 4, bottom: 12),
-                          itemCount: list.length + 1,
+                          itemCount: list.length + 1 + (withAd ? 1 : 0),
                           itemBuilder: (context, i) {
-                final index = i;
-                if (index >= list.length) {
-                  // Footer: a loader while more pages come in, else nothing.
-                  return controller.hasMore
-                      ? const Padding(
-                          padding: EdgeInsets.all(16),
-                          child: Center(
-                            child: CircularProgressIndicator(
-                                color: AppColors.gold, strokeWidth: 2),
-                          ),
-                        )
-                      : const SizedBox(height: 8);
-                }
-                final lecture = list[index];
-                return LectureListTile(
-                  lecture: lecture,
-                  accent: index.isEven ? AppColors.gold : AppColors.olive,
-                  onTap: () => openLecture(context, ref, lecture,
-                      queue: list, index: index),
-                );
+                            if (withAd && i == 8) {
+                              return const InlineBannerAd(spacingAfter: 16);
+                            }
+                            final index = withAd && i > 8 ? i - 1 : i;
+                            if (index >= list.length) {
+                              // Footer: a loader while more pages come in, else nothing.
+                              return controller.hasMore
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(16),
+                                      child: Center(
+                                        child: CircularProgressIndicator(
+                                            color: AppColors.gold,
+                                            strokeWidth: 2),
+                                      ),
+                                    )
+                                  : const SizedBox(height: 8);
+                            }
+                            final lecture = list[index];
+                            return LectureListTile(
+                              lecture: lecture,
+                              accent: index.isEven
+                                  ? AppColors.gold
+                                  : AppColors.olive,
+                              onTap: () => openLecture(context, ref, lecture,
+                                  queue: list, index: index),
+                            );
                           },
                         ),
                       ),

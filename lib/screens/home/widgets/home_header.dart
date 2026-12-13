@@ -7,6 +7,7 @@ import '../../../l10n/app_localizations.dart';
 import '../../../providers/auth_provider.dart';
 import '../../../providers/notification_providers.dart';
 import '../../notifications/notifications_screen.dart';
+import '../../../widgets/premium_badge.dart';
 
 /// Top of Home: greeting with the user's avatar on the left and a notification
 /// bell on the right. The bell is a placeholder until push notifications land
@@ -38,7 +39,20 @@ class HomeHeader extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(20, 12, 12, 4),
       child: Row(
         children: [
-          _Avatar(name: isGuest ? null : name, emoji: userDoc?.avatarEmoji ?? ''),
+          Stack(
+            clipBehavior: Clip.none,
+            children: [
+              _Avatar(
+                  name: isGuest ? null : name,
+                  emoji: userDoc?.avatarEmoji ?? ''),
+              if (!isGuest && ref.watch(hasPremiumProvider))
+                const Positioned(
+                  right: -4,
+                  bottom: -4,
+                  child: PremiumBadge(compact: true),
+                ),
+            ],
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -150,8 +164,7 @@ class _NotificationBell extends ConsumerWidget {
             top: 6,
             child: Container(
               padding: const EdgeInsets.all(4),
-              constraints:
-                  const BoxConstraints(minWidth: 18, minHeight: 18),
+              constraints: const BoxConstraints(minWidth: 18, minHeight: 18),
               decoration: const BoxDecoration(
                   color: AppColors.gold, shape: BoxShape.circle),
               alignment: Alignment.center,

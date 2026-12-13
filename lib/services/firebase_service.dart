@@ -101,6 +101,16 @@ class FirebaseService {
       .snapshots()
       .map((s) => s.docs.map(AppNotification.fromFirestore).toList());
 
+  Stream<List<AppNotification>> watchPersonalNotifications(String uid) => _db
+      .collection(AppConstants.usersCollection)
+      .doc(uid)
+      .collection('notifications')
+      .orderBy('createdAt', descending: true)
+      .limit(AppConstants.announcementsInboxLimit)
+      .snapshots()
+      .map((snapshot) =>
+          snapshot.docs.map(AppNotification.fromFirestore).toList());
+
   // ---------------------------------------------------------------------------
   // Quran reciters & recitations — reciters stream whole (small bounded set);
   // a reciter's surahs are bounded (≤114), so we read them in one ordered query.
@@ -213,13 +223,16 @@ class FirebaseService {
   /// Lectures by a given sheikh — paginated, newest-first.
   Future<PaginatedResult<LectureModel>> getLecturesBySheikh(
     String sheikhId, {
+    String? category,
     DocumentSnapshot<Map<String, dynamic>>? startAfter,
     int pageSize = AppConstants.defaultPageSize,
   }) {
-    var query = _lectures
-        .where('sheikhId', isEqualTo: sheikhId)
-        .orderBy('dateAdded', descending: true)
-        .limit(pageSize);
+    Query<Map<String, dynamic>> query =
+        _lectures.where('sheikhId', isEqualTo: sheikhId);
+    if (category != null && category.isNotEmpty) {
+      query = query.where('category', isEqualTo: category);
+    }
+    query = query.orderBy('dateAdded', descending: true).limit(pageSize);
     if (startAfter != null) query = query.startAfterDocument(startAfter);
     return _runPaged(query, pageSize);
   }

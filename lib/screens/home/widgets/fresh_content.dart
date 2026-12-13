@@ -28,7 +28,8 @@ class FreshContent extends ConsumerWidget {
       loading: () => const SizedBox(
         height: _rowHeight,
         child: Center(
-          child: CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
+          child:
+              CircularProgressIndicator(color: AppColors.gold, strokeWidth: 2),
         ),
       ),
       error: (_, __) => const SizedBox.shrink(),

@@ -61,13 +61,92 @@ service cloud.firestore {
       allow write: if isAdmin();
     }
 
+    // Support writes use callables so identity, counters and deduplication are atomic.
+    match /support_threads/{uid} {
+      function canReadSupport() {
+        return isSignedIn()
+            && request.auth.token.firebase.sign_in_provider != 'anonymous'
+            && (isOwner(uid) || isAdmin());
+      }
+
+      allow read: if canReadSupport();
+      allow write: if false;
+
+      match /messages/{messageId} {
+        allow read: if canReadSupport();
+        allow write: if false;
+      }
+    }
+
     // --- Users: owner or admin only ---
+    //
+    // Premium is money, so the fields that grant it are NOT client-writable.
+    // A user may edit their own profile (displayName, avatarEmoji, favorites,
+    // history...) but any update that touches a premium field is rejected
+    // unless it comes from an admin or the Admin SDK (Cloud Functions bypass
+    // rules entirely). Without this, anyone could set isPremium on their own
+    // document from any Firestore client and unlock paid features for free.
+
+    function premiumFields() {
+      return [
+        'isPremium',
+        'premiumExpiresAt',
+        'premiumProductId',
+        'premiumSource',
+        'premiumPurchaseTokenHash',
+        'welcomeTrialGranted',
+        'premiumExpiryNotifiedAt',
+      ];
+    }
+
+    /// True when this update leaves every premium field exactly as it was.
+    function premiumUnchanged() {
+      return !request.resource.data.diff(resource.data)
+          .affectedKeys().hasAny(premiumFields());
+    }
 
     match /users/{uid} {
-      allow read, write: if isOwner(uid) || isAdmin();
+      allow read: if isOwner(uid) || isAdmin();
+      // A new user document may not arrive pre-loaded with premium.
+      allow create: if isOwner(uid)
+                    && !request.resource.data.keys().hasAny(premiumFields());
+      allow update: if isAdmin() || (isOwner(uid) && premiumUnchanged());
+      allow delete: if isOwner(uid) || isAdmin();
 
       match /playlists/{playlistId} {
         allow read, write: if isOwner(uid) || isAdmin();
+      }
+
+      match /notifications/{notificationId} {
+        allow read: if isOwner(uid) || isAdmin();
+        allow write: if false;
+      }
+
+      // --- Daily download quota ---
+      //
+      // One document per user per day: { count, bonus }. `count` is downloads
+      // used; `bonus` is extra allowance earned by watching rewarded ads.
+      //
+      // The client may only ever increment `count` by exactly 1, and may never
+      // write `bonus` — that is granted by the rewarded-ad server-side
+      // verification Cloud Function. This keeps the free tier honest: every
+      // bypassed download is real Storage egress we pay for.
+
+      match /quota/{day} {
+        allow read: if isOwner(uid) || isAdmin();
+
+        allow create: if isOwner(uid)
+                      && request.resource.data.count is int
+                      && request.resource.data.count == 1
+                      && request.resource.data.count <= 3
+                      && request.resource.data.bonus == 0;
+
+        allow update: if isOwner(uid)
+                      && request.resource.data.count == resource.data.count + 1
+                      && request.resource.data.count <= 3 + resource.data.bonus
+                      && request.resource.data.bonus == resource.data.bonus;
+
+        allow delete: if false;
       }
     }
 
@@ -81,6 +160,23 @@ service cloud.firestore {
     match /lecture_stats_daily/{doc} {
       allow read: if isAdmin();
       allow write: if false; // written by Cloud Functions (admin SDK) only
+    }
+
+    // Google Play billing audit data. Cloud Functions are the only writer;
+    // admins can inspect lifecycle events and authoritative order amounts.
+    match /billing_events/{eventId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /billing_orders/{orderId} {
+      allow read: if isAdmin();
+      allow write: if false;
+    }
+
+    match /billing_stats/{currency} {
+      allow read: if isAdmin();
+      allow write: if false;
     }
 
     // --- Admins: marker docs, no client writes (grant via console/Cloud Function only) ---
