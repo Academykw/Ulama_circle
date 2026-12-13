@@ -40,6 +40,14 @@ class AppUser {
     return until == null || until.isAfter(DateTime.now());
   }
 
+  /// True when a paid subscription or timed admin grant has run out.
+  /// Excludes the one-time welcome trial so new listeners return smoothly to
+  /// their daily free download allowance once the trial ends.
+  bool get hasExpiredPremium =>
+      premiumSource != 'trial' &&
+      premiumExpiresAt != null &&
+      !premiumExpiresAt!.isAfter(DateTime.now());
+
   factory AppUser.fromFirestore(DocumentSnapshot<Map<String, dynamic>> doc) {
     final data = doc.data() ?? {};
     return AppUser(
@@ -49,8 +57,7 @@ class AppUser {
       favorites: List<String>.from(data['favorites'] as List? ?? const []),
       avatarEmoji: data['avatarEmoji'] as String? ?? '',
       isPremium: data['isPremium'] as bool? ?? false,
-      premiumExpiresAt:
-          (data['premiumExpiresAt'] as Timestamp?)?.toDate(),
+      premiumExpiresAt: (data['premiumExpiresAt'] as Timestamp?)?.toDate(),
       premiumSource: data['premiumSource'] as String? ?? '',
     );
   }

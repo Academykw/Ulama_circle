@@ -1,5 +1,8 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter/widgets.dart';
 
 import '../models/app_user_model.dart';
 import '../services/auth_service.dart';
@@ -32,13 +35,23 @@ final currentUserDocProvider = StreamProvider<AppUser?>((ref) {
 /// Reads [AppUser.hasPremium], which also rejects a lapsed subscription whose
 /// isPremium flag hasn't been cleared yet (Play's renewal notifications can
 /// lag, and the device may have been offline when one arrived).
-final hasPremiumProvider = Provider<bool>((ref) =>
-    ref.watch(currentUserDocProvider).asData?.value?.hasPremium ?? false);
+final hasPremiumProvider = Provider<bool>((ref) {
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
+  final user = ref.watch(currentUserDocProvider).asData?.value;
+  final active = user?.hasPremium ?? false;
+  final expiry = user?.premiumExpiresAt;
+  if (active && expiry != null) {
+    final timer = Timer(expiry.difference(DateTime.now()), ref.invalidateSelf);
+    ref.onDispose(timer.cancel);
+  }
+  return active;
+});
 
 /// Whether the signed-in user is anonymous (guest). Guests can browse and
 /// listen but must create an account to download.
-final isGuestProvider = Provider<bool>((ref) =>
-    ref.watch(currentUserDocProvider).asData?.value?.isGuest ?? false);
+final isGuestProvider = Provider<bool>(
+    (ref) => ref.watch(currentUserDocProvider).asData?.value?.isGuest ?? false);
 
 /// Whether the current user is an admin (has an `admins/{uid}` marker doc).
 final isAdminProvider = FutureProvider<bool>((ref) async {
@@ -97,6 +110,9 @@ class AuthController {
 
   Future<void> sendPasswordReset(String email) =>
       _service.sendPasswordReset(email);
+
+  Future<void> updateDisplayName(String name) =>
+      _service.updateDisplayName(name);
 
   /// Sets the current user's emoji avatar (no-op when signed out).
   Future<void> setAvatarEmoji(String uid, String emoji) =>

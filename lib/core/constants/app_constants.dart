@@ -4,6 +4,10 @@
 class AppConstants {
   AppConstants._();
 
+  /// Fallback version displayed in About when FLUTTER_BUILD_NAME isn't passed.
+  /// Keep in sync with `version:` in pubspec.yaml.
+  static const String appVersion = '1.4.1';
+
   // ---- Feature flags ----
   // ---- Downloads & Premium ----
   //
@@ -98,6 +102,8 @@ class AppConstants {
   // ---- FCM topics ----
   static const String topicGeneralAnnouncements = 'general_announcements';
   static const String topicNewLectures = 'new_lectures';
+  static String lectureLanguageTopic(String language) =>
+      'uc_lectures_$language';
   static const String topicRamadan = 'ramadan_reminders';
   static String sheikhTopic(String sheikhId) => 'sheikh_$sheikhId';
 

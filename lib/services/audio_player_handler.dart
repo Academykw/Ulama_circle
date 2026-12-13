@@ -37,6 +37,17 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   Future<void> Function()? onSkipToNext;
   Future<void> Function()? onSkipToPrevious;
 
+  /// Called for every deliberate pause, including media-session requests from
+  /// the notification, lock screen, headset and Bluetooth controls. The
+  /// controller uses this to cancel background retry work so a user's pause is
+  /// never mistaken for a network stall that should be auto-resumed.
+  void Function()? onPauseRequested;
+
+  // A stall recovery briefly pauses before resuming. Media controls can arrive
+  // during that await, so track deliberate commands and abort the recovery if
+  // the user asked to pause/stop in the meantime.
+  int _commandGeneration = 0;
+
   /// Emits whenever playback fails (e.g. the stream drops on a bad network).
   /// The controller listens to auto-retry; the UI listens to show a message.
   final StreamController<Object> _errors = StreamController<Object>.broadcast();
@@ -91,10 +102,17 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   }
 
   @override
-  Future<void> play() => _player.play();
+  Future<void> play() {
+    _commandGeneration++;
+    return _player.play();
+  }
 
   @override
-  Future<void> pause() => _player.pause();
+  Future<void> pause() {
+    _commandGeneration++;
+    onPauseRequested?.call();
+    return _player.pause();
+  }
 
   @override
   Future<void> seek(Duration position) => _player.seek(position);
@@ -105,8 +123,20 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
   @override
   Future<void> skipToPrevious() async => onSkipToPrevious?.call();
 
+  /// Rebuffers a frozen stream without overriding a pause that arrives from
+  /// the lock screen while recovery is in flight.
+  Future<void> recoverFromStall() async {
+    if (!_player.playing) return;
+    final generation = _commandGeneration;
+    await _player.pause();
+    if (_commandGeneration != generation) return;
+    await _player.play();
+  }
+
   @override
   Future<void> stop() async {
+    _commandGeneration++;
+    onPauseRequested?.call();
     await _player.stop();
     await super.stop();
   }
@@ -119,7 +149,6 @@ class AudioPlayerHandler extends BaseAudioHandler with SeekHandler {
           MediaControl.skipToPrevious,
           if (playing) MediaControl.pause else MediaControl.play,
           MediaControl.skipToNext,
-          MediaControl.stop,
         ],
         systemActions: const {
           MediaAction.seek,
