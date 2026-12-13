@@ -1,4 +1,4 @@
-import 'package:firebase_crashlytics/firebase_crashlytics.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -18,7 +18,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+  bool _sendingReset = false;
   String? _error;
+  String? _resetInfo;
 
   @override
   void dispose() {
@@ -31,15 +33,57 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _resetInfo = null;
     });
     try {
       await action();
-    } catch (e, st) {
-      debugPrint('Admin auth failed: $e\n$st');
-      FirebaseCrashlytics.instance.recordError(e, st, fatal: false);
-      setState(() => _error = _friendly(e));
+    } catch (e) {
+      if (mounted) setState(() => _error = _friendly(e));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _sendReset() async {
+    final email = _email.text.trim();
+    if (!RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$').hasMatch(email)) {
+      setState(() {
+        _error = 'Enter your sign-in email to request a reset link.';
+        _resetInfo = null;
+      });
+      return;
+    }
+    setState(() {
+      _sendingReset = true;
+      _error = null;
+      _resetInfo = null;
+    });
+
+    const sent = 'If an account can be reset at that address, a password reset '
+        'link will arrive by email. Check your inbox and spam folder.';
+    try {
+      await ref.read(authServiceProvider).sendPasswordReset(email);
+      if (mounted) setState(() => _resetInfo = sent);
+    } on FirebaseAuthException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        if (e.code == 'user-not-found') {
+          _resetInfo = sent;
+        } else {
+          _error = switch (e.code) {
+            'too-many-requests' => 'Too many requests. Try again later.',
+            'network-request-failed' => 'Check your connection and try again.',
+            _ => 'Could not request a reset link. Please try again.',
+          };
+        }
+      });
+    } catch (_) {
+      if (mounted) {
+        setState(
+            () => _error = 'Could not request a reset link. Please try again.');
+      }
+    } finally {
+      if (mounted) setState(() => _sendingReset = false);
     }
   }
 
@@ -56,6 +100,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
   @override
   Widget build(BuildContext context) {
     final auth = ref.read(authControllerProvider);
+    final blocked = _busy || _sendingReset;
 
     return Scaffold(
       backgroundColor: AdminTheme.sidebar,
@@ -111,12 +156,22 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 TextField(
                   controller: _password,
                   obscureText: true,
-                  onSubmitted: (_) => _busy
+                  onSubmitted: (_) => blocked
                       ? null
                       : _run(() =>
                           auth.signInWithEmail(_email.text, _password.text)),
                   decoration: const InputDecoration(labelText: 'Password'),
                 ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: blocked ? null : _sendReset,
+                    child: Text(_sendingReset
+                        ? 'Sending reset link…'
+                        : 'Forgot password?'),
+                  ),
+                ),
+                if (_resetInfo != null) Text(_resetInfo!),
                 if (_error != null) ...[
                   const SizedBox(height: 12),
                   Text(_error!,
@@ -125,7 +180,7 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 ],
                 const SizedBox(height: 20),
                 FilledButton(
-                  onPressed: _busy
+                  onPressed: blocked
                       ? null
                       : () => _run(() =>
                           auth.signInWithEmail(_email.text, _password.text)),
@@ -140,8 +195,9 @@ class _AdminLoginScreenState extends ConsumerState<AdminLoginScreen> {
                 ),
                 const SizedBox(height: 12),
                 OutlinedButton.icon(
-                  onPressed:
-                      _busy ? null : () => _run(() => auth.signInWithGoogle()),
+                  onPressed: blocked
+                      ? null
+                      : () => _run(() => auth.signInWithGoogle()),
                   style: OutlinedButton.styleFrom(
                     foregroundColor: AdminTheme.ink,
                     padding: const EdgeInsets.symmetric(vertical: 14),

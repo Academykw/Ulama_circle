@@ -1,6 +1,8 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../models/app_notification.dart';
+import '../../providers/auth_provider.dart';
 import '../models/billing_record.dart';
 import '../services/admin_service.dart';
 
@@ -17,8 +19,14 @@ enum AdminSection {
   categories,
   notifications,
   users,
+  support,
   billing,
+  account,
 }
+
+final adminAccountProvider = StreamProvider.autoDispose<User?>((ref) {
+  return ref.watch(authServiceProvider).userChanges();
+});
 
 /// Which section is showing in the shell.
 final adminSectionProvider =
