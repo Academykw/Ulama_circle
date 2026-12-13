@@ -2,8 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../providers/auth_provider.dart';
+import '../../providers/support_providers.dart';
 import '../admin_theme.dart';
 import '../providers/admin_providers.dart';
+import 'account/admin_account_screen.dart';
 import 'categories/categories_admin_screen.dart';
 import 'billing/billing_admin_screen.dart';
 import 'dashboard/dashboard_screen.dart';
@@ -13,6 +15,7 @@ import 'recitations/recitations_admin_screen.dart';
 import 'reciters/reciters_admin_screen.dart';
 import 'sheikhs/sheikhs_admin_screen.dart';
 import 'users/users_admin_screen.dart';
+import 'support/support_admin_screen.dart';
 
 /// The signed-in admin layout: a fixed sidebar + the active section's screen.
 class AdminShell extends ConsumerWidget {
@@ -67,7 +70,9 @@ class AdminShell extends ConsumerWidget {
         AdminSection.categories => 'Categories',
         AdminSection.notifications => 'Notifications',
         AdminSection.users => 'Users',
+        AdminSection.support => 'Support',
         AdminSection.billing => 'Billing',
+        AdminSection.account => 'Account settings',
       };
 
   Widget _sectionBody(AdminSection section) {
@@ -88,8 +93,12 @@ class AdminShell extends ConsumerWidget {
         return const NotificationsAdminScreen();
       case AdminSection.users:
         return const UsersAdminScreen();
+      case AdminSection.support:
+        return const SupportAdminScreen();
       case AdminSection.billing:
         return const BillingAdminScreen();
+      case AdminSection.account:
+        return const AdminAccountScreen();
     }
   }
 }
@@ -156,6 +165,11 @@ class _Sidebar extends ConsumerWidget {
           label: 'Users',
           icon: Icons.manage_accounts_outlined
         ),
+        (
+          section: AdminSection.support,
+          label: 'Support',
+          icon: Icons.support_agent_outlined
+        ),
       ],
     ),
     (
@@ -178,7 +192,16 @@ class _Sidebar extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final active = ref.watch(adminSectionProvider);
-    final email = ref.watch(authStateProvider).asData?.value?.email ?? 'Admin';
+    final unreadSupportCount = ref
+            .watch(supportThreadsProvider(80))
+            .asData
+            ?.value
+            .where((t) => t.adminUnread > 0)
+            .length ??
+        0;
+    final email = ref.watch(adminAccountProvider).asData?.value?.email ??
+        ref.watch(authStateProvider).asData?.value?.email ??
+        'Admin';
 
     return Container(
       width: inDrawer ? double.infinity : 268,
@@ -212,6 +235,9 @@ class _Sidebar extends ConsumerWidget {
                       label: item.label,
                       icon: item.icon,
                       selected: item.section == active,
+                      badgeCount: item.section == AdminSection.support
+                          ? unreadSupportCount
+                          : 0,
                       onTap: () {
                         ref
                             .read(adminSectionProvider.notifier)
@@ -224,7 +250,7 @@ class _Sidebar extends ConsumerWidget {
               ],
             ),
           ),
-          _AccountBlock(email: email),
+          _AccountBlock(email: email, inDrawer: inDrawer),
           const SizedBox(height: AdminTheme.space3),
         ],
       ),
@@ -285,11 +311,13 @@ class _NavItem extends StatefulWidget {
     required this.icon,
     required this.selected,
     required this.onTap,
+    this.badgeCount = 0,
   });
   final String label;
   final IconData icon;
   final bool selected;
   final VoidCallback onTap;
+  final int badgeCount;
 
   @override
   State<_NavItem> createState() => _NavItemState();
@@ -353,6 +381,24 @@ class _NavItemState extends State<_NavItem> {
                     ),
                   ),
                 ),
+                if (widget.badgeCount > 0) ...[
+                  Container(
+                    padding:
+                        const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AdminTheme.gold,
+                      borderRadius: BorderRadius.circular(AdminTheme.radiusPill),
+                    ),
+                    child: Text(
+                      widget.badgeCount > 99 ? '99+' : '${widget.badgeCount}',
+                      style: AdminTheme.numeric(
+                        size: 11,
+                        weight: FontWeight.w800,
+                        color: AdminTheme.sidebar,
+                      ),
+                    ),
+                  ),
+                ],
                 const SizedBox(width: AdminTheme.space2),
               ],
             ),
@@ -364,8 +410,9 @@ class _NavItemState extends State<_NavItem> {
 }
 
 class _AccountBlock extends ConsumerWidget {
-  const _AccountBlock({required this.email});
+  const _AccountBlock({required this.email, required this.inDrawer});
   final String email;
+  final bool inDrawer;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -410,6 +457,18 @@ class _AccountBlock extends ConsumerWidget {
                         fontWeight: FontWeight.w600)),
               ],
             ),
+          ),
+          IconButton(
+            tooltip: 'Account settings',
+            visualDensity: VisualDensity.compact,
+            icon: const Icon(Icons.settings_outlined,
+                color: Colors.white70, size: 18),
+            onPressed: () {
+              ref
+                  .read(adminSectionProvider.notifier)
+                  .select(AdminSection.account);
+              if (inDrawer) Navigator.of(context).pop();
+            },
           ),
           IconButton(
             tooltip: 'Sign out',

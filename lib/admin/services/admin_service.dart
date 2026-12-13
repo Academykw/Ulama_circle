@@ -66,6 +66,11 @@ class AdminService {
       final ref = await _lectures.add(data);
       return ref.id;
     }
+    // These counters are maintained by listeners/functions. An editor opened
+    // from an older snapshot must not overwrite newer engagement values.
+    data
+      ..remove('playCount')
+      ..remove('commentCount');
     await _lectures.doc(id).set(data, SetOptions(merge: true));
     return id;
   }
@@ -85,6 +90,26 @@ class AdminService {
     }
     final list = albums.toList()..sort();
     return list;
+  }
+
+  /// Checks for an exact normalized title before uploading a large audio file.
+  /// Admin traffic is low, so querying one scholar keeps this index-free.
+  Future<bool> lectureTitleExists({
+    required String sheikhId,
+    required String title,
+    String? excludingId,
+  }) async {
+    final normalized =
+        title.trim().replaceAll(RegExp(r'\s+'), ' ').toLowerCase();
+    final snap = await _lectures.where('sheikhId', isEqualTo: sheikhId).get();
+    return snap.docs.any((doc) {
+      if (doc.id == excludingId) return false;
+      final other = (doc.data()['title'] as String? ?? '')
+          .trim()
+          .replaceAll(RegExp(r'\s+'), ' ')
+          .toLowerCase();
+      return other == normalized;
+    });
   }
 
   /// Uploads a lecture's audio to `lectures/{sheikhId}/…` and returns the public
@@ -289,11 +314,27 @@ class AdminService {
 
   // ---- Users & Premium ----
 
+  Future<Map<String, dynamic>> getSupportUser(String uid) async {
+    final result = await FirebaseFunctions.instance
+        .httpsCallable('getSupportUser')
+        .call(<String, dynamic>{'uid': uid});
+    return Map<String, dynamic>.from(result.data as Map);
+  }
+
+  Future<void> setSupportStatus(String uid, String status) async {
+    if (status != 'open' && status != 'resolved') {
+      throw ArgumentError.value(status, 'status', 'Invalid support status');
+    }
+    await FirebaseFunctions.instance
+        .httpsCallable('setSupportStatus')
+        .call(<String, dynamic>{'uid': uid, 'status': status});
+  }
+
   /// Firebase Authentication is the source of truth for registered accounts.
   /// The callable merges each account with its Firestore premium profile.
   Future<AdminUserPage> fetchRegisteredUsers({
     String? after,
-    int limit = 100,
+    int limit = 500,
   }) async {
     final result = await FirebaseFunctions.instance
         .httpsCallable('listAdminUsers')
@@ -312,17 +353,22 @@ class AdminService {
       users: users,
       cursor: nextPageToken,
       hasMore: nextPageToken != null,
+      guestCount: (payload['guestCount'] as num?)?.toInt() ?? 0,
     );
   }
 
-  /// Manual grants have no expiry and remain active until an admin revokes
-  /// them. Subscription entitlements are owned by purchase verification/RTDN
-  /// and are never written from the mobile client.
-  Future<void> setManualPremium(String uid, {required bool enabled}) {
+  /// Admin grants may expire automatically or remain active until revoked.
+  Future<void> setManualPremium(String uid,
+      {required bool enabled, DateTime? expiresAt}) {
+    if (enabled && expiresAt != null && !expiresAt.isAfter(DateTime.now())) {
+      throw ArgumentError('Premium expiry must be in the future.');
+    }
     final data = enabled
         ? <String, dynamic>{
             'isPremium': true,
-            'premiumExpiresAt': FieldValue.delete(),
+            'premiumExpiresAt': expiresAt == null
+                ? FieldValue.delete()
+                : Timestamp.fromDate(expiresAt),
             'premiumSource': 'admin',
             'premiumProductId': FieldValue.delete(),
             'premiumPurchaseTokenHash': FieldValue.delete(),

@@ -14,10 +14,13 @@ class UlamaCircleApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final choice = ref.watch(themeChoiceProvider);
-    final id = choice == ThemeChoice.obsidian
-        ? AppThemeId.obsidian
-        : AppThemeId.emerald;
+    final choice = ref.watch(effectiveThemeChoiceProvider);
+    final id = switch (choice) {
+      ThemeChoice.emerald => AppThemeId.emerald,
+      ThemeChoice.obsidian => AppThemeId.obsidian,
+      ThemeChoice.sapphire => AppThemeId.sapphire,
+      ThemeChoice.umber => AppThemeId.umber,
+    };
     // Swap the structural palette before building the theme so both agree.
     AppColors.apply(id);
 
@@ -33,12 +36,12 @@ class UlamaCircleApp extends ConsumerWidget {
       debugShowCheckedModeBanner: false,
       locale: locale, // null = follow device
       supportedLocales: L10n.supportedLocales,
-      localizationsDelegates: [
+      localizationsDelegates: const [
         ...L10n.localizationsDelegates,
         // Hausa (and any future non-Flutter locale) falls back to English for
         // Material/Cupertino built-ins so the app doesn't crash.
-        const FallbackMaterialLocalizationsDelegate(),
-        const FallbackCupertinoLocalizationsDelegate(),
+        FallbackMaterialLocalizationsDelegate(),
+        FallbackCupertinoLocalizationsDelegate(),
       ],
       theme: AppTheme.build(),
       // The fixed radial background sits behind every screen; scaffolds are
