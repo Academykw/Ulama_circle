@@ -57,6 +57,13 @@ app.*.map.json
 **/serviceAccount*.json
 **/*-firebase-adminsdk-*.json
 
+# Local admin/dev helper scripts (admin SDK; create_admin.js holds a password)
+tools/seed/create_admin.js
+tools/seed/grant_admin.js
+tools/seed/send_push.js
+tools/seed/check.js
+tools/seed/set_admin_claims.js
+
 # Node
 **/node_modules/
 
