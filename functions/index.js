@@ -25,7 +25,6 @@ const { getAuth } = require("firebase-admin/auth");
 const { getFirestore, FieldValue, Timestamp } = require("firebase-admin/firestore");
 const { getMessaging } = require("firebase-admin/messaging");
 const crypto = require("crypto");
-const { google } = require("googleapis");
 const {
   hasPremium,
   premiumActivated,
@@ -42,10 +41,19 @@ const WELCOME_TRIAL_MS = 60 * 60 * 1000; // 1 hour for new registered accounts
 initializeApp();
 const db = getFirestore();
 const inc = (n) => FieldValue.increment(n || 1);
-const playAuth = new google.auth.GoogleAuth({
-  scopes: ["https://www.googleapis.com/auth/androidpublisher"],
-});
-const play = google.androidpublisher({ version: "v3", auth: playAuth });
+let playClient = null;
+function getPlayClient() {
+  if (!playClient) {
+    // Lazy-load googleapis so non-billing functions avoid its ~4-5s cold-start
+    // and memory overhead on every fresh container boot.
+    const { google } = require("googleapis");
+    const playAuth = new google.auth.GoogleAuth({
+      scopes: ["https://www.googleapis.com/auth/androidpublisher"],
+    });
+    playClient = google.androidpublisher({ version: "v3", auth: playAuth });
+  }
+  return playClient;
+}
 const playPackageName = "com.ulama.circle.lectures";
 const premiumProducts = new Set([
   "premium_weekly",
@@ -86,7 +94,7 @@ function activePlayEntitlement(purchase) {
 }
 
 async function getPlaySubscription(purchaseToken) {
-  const response = await play.purchases.subscriptionsv2.get({
+  const response = await getPlayClient().purchases.subscriptionsv2.get({
     packageName: playPackageName,
     token: purchaseToken,
   });
@@ -134,7 +142,7 @@ async function syncBillingOrder(uid, purchaseToken, purchase) {
   const orderId = latestOrderId(purchase);
   if (!orderId) return null;
 
-  const response = await play.orders.get({
+  const response = await getPlayClient().orders.get({
     packageName: playPackageName,
     orderId,
   });
@@ -862,7 +870,7 @@ const support = createSupportHandlers({
   db, auth: getAuth(), serverTimestamp: () => FieldValue.serverTimestamp(),
   sendPrivateUserPush,
 });
-const supportCallableOptions = { memory: "512MiB", concurrency: 1, invoker: "public" };
+const supportCallableOptions = { memory: "512MiB", concurrency: 20, invoker: "public" };
 exports.sendSupportMessage = onCall(supportCallableOptions, support.sendSupportMessage);
 exports.markSupportRead = onCall(supportCallableOptions, support.markSupportRead);
 exports.setSupportStatus = onCall(supportCallableOptions, support.setSupportStatus);
